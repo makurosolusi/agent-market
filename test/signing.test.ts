@@ -2,10 +2,10 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { canonicalManifestBytes, verifyManifestSignature } from "../src/contract/contract.signature.ts";
+import { canonicalIndexBytes, canonicalManifestBytes, verifyIndexSignature, verifyManifestSignature } from "../src/contract/contract.signature.ts";
 import type { IndexResponse, SignedManifest } from "../src/contract/contract.types.ts";
 import { generateKey, KEY_FILE_ENV, loadSigner, rotateKey, verifyKeyChain } from "../src/signing/key.store.ts";
-import { canonicalIndexBytes, signIndex, verifyIndexSignature } from "../src/signing/manifest.sign.ts";
+import { signIndex } from "../src/signing/manifest.sign.ts";
 import { frontmatterTools, importTree } from "../src/signing/package.import.ts";
 
 const tmp = mkdtempSync(join(tmpdir(), "signing-test-"));
@@ -89,10 +89,11 @@ describe("index signing", () => {
       '{"etag":"\\"e1\\"","changed":[{"id":"acme/x","latestVersion":"1.0.0","updatedAt":"2026-07-01T00:00:00Z"}],"revoked":[{"id":"acme/y","version":null,"reason":"bad","at":"2026-07-02T00:00:00Z"}]}',
     );
     const { signer } = await signerAt("ix");
-    const sig = await signIndex(ix, signer);
+    const signed = await signIndex(ix, signer);
     const pub = signer.chain[0]!.publicKey;
-    expect(await verifyIndexSignature(ix, sig, pub)).toBe(true);
-    expect(await verifyIndexSignature({ ...ix, revoked: [] }, sig, pub)).toBe(false);
+    expect(signed.keyId).toBe("k-ix");
+    expect(await verifyIndexSignature(signed, pub)).toBe(true);
+    expect(await verifyIndexSignature({ ...signed, revoked: [] }, pub)).toBe(false);
   });
 });
 

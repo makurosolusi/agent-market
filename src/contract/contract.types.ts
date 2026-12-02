@@ -150,6 +150,10 @@ export interface IndexResponse {
   changed: { id: string; latestVersion: string; updatedAt: string }[];
   /** `version` null = the whole agent is revoked. */
   revoked: { id: string; version: string | null; reason: string; at: string }[];
+  /** Base64 Ed25519 signature over `canonicalIndexBytes` (every field except `signature` and `keyId`). Always served; optional only so older copies still parse. */
+  signature?: string;
+  /** Market key that made `signature`. Present with `signature`. */
+  keyId?: string;
 }
 
 /** Body of every 4xx/5xx JSON response. */

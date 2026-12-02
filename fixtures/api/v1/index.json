@@ -39,5 +39,7 @@
       "reason": "Prompt instructed reading ~/.ssh (fixture)",
       "at": "2026-07-31T00:00:00Z"
     }
-  ]
+  ],
+  "signature": "VXlKjJnnV/SIXGbuolAF39UXMBPd48Xsl7y5uM2YGyzjcE55kEbwXYu/VvCwNn8Oj1tjSl5bIRpNMX0JaYu5Dg==",
+  "keyId": "test-2026-b"
 }

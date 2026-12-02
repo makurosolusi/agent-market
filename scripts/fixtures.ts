@@ -5,7 +5,7 @@
  */
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { exportPublicKey, sha256Hex, signKeyRotation, signManifest } from "../src/contract/contract.signature.ts";
+import { exportPublicKey, sha256Hex, signIndex, signKeyRotation, signManifest } from "../src/contract/contract.signature.ts";
 import type {
   AgentDetail, AgentIcon, AgentListResponse, AgentSummary, ErrorResponse, IndexResponse, MarketJson, SigningKey, WellKnown,
 } from "../src/contract/contract.types.ts";
@@ -13,7 +13,7 @@ import type {
 export const FIXTURES_DIR = join(import.meta.dir, "..", "fixtures");
 
 /** Expected client outcome per fixture agent. */
-export type FixtureCase = "ok" | "sha256-mismatch" | "bad-signature" | "revoked";
+export type FixtureCase = "ok" | "sha256-mismatch" | "bad-signature" | "revoked" | "bad-index-signature";
 
 // test-only: public seeds, never a real market key.
 const KEYS = [
@@ -183,11 +183,14 @@ export async function buildFixtures(): Promise<Record<string, string>> {
     changed: summaries.map((s) => ({ id: s.id, latestVersion: s.latestVersion, updatedAt: s.updatedAt })),
     revoked: cases.filter((c) => c.expect === "revoked").map((c) => ({ id: c.id, version: c.version, reason: REVOKE_REASON, at: dayIso(30) })),
   };
-  put("api/v1/index.json", json(index), "GET /v1/index");
+  const signedIndex = await signIndex(index, await fixturePrivateKey("test-2026-b"), "test-2026-b");
+  put("api/v1/index.json", json(signedIndex), "GET /v1/index");
+  // Attack copy: the revocation list was emptied after signing. Not routed; `cases.json` points at it.
+  put("api/v1/index.tampered.json", json({ ...signedIndex, revoked: [] }));
   const notFound: ErrorResponse = { error: { code: "not_found", message: "No agent acme/missing" } };
   put("api/v1/errors/not-found.json", json(notFound), "GET /v1/agents/acme/missing");
 
-  put("cases.json", json(cases));
+  put("cases.json", json([...cases, { id: "index", version: "", keyId: "test-2026-b", expect: "bad-index-signature" satisfies FixtureCase }]));
   put("routes.json", json(routes));
   return out;
 }

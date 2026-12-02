@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import {
-  checkAgentFile, verifyKeyRotation, verifyManifestSignature,
+  checkAgentFile, verifyIndexSignature, verifyKeyRotation, verifyManifestSignature,
 } from "../src/contract/contract.signature.ts";
 import {
   parseAgentDetail, parseAgentList, parseError, parseIndex, parseMarketJson, parseSignedManifest, parseWellKnown,
@@ -10,7 +10,8 @@ import { buildFixtures, FIXTURES_DIR, type FixtureCase } from "../scripts/fixtur
 
 const read = (path: string) => Bun.file(join(FIXTURES_DIR, path));
 const readJson = (path: string) => read(path).json() as Promise<unknown>;
-const cases = (await readJson("cases.json")) as { id: string; version: string; keyId: string; expect: FixtureCase }[];
+const allCases = (await readJson("cases.json")) as { id: string; version: string; keyId: string; expect: FixtureCase }[];
+const cases = allCases.filter((c) => c.expect !== "bad-index-signature");
 const wellKnown = parseWellKnown(await readJson("api/.well-known/agent-market.json"));
 
 /** What a client concludes about one fixture agent, using only contract functions. */
@@ -21,6 +22,8 @@ async function verdict(c: (typeof cases)[number]): Promise<FixtureCase> {
   const file = await read(`api/v1/agents/${c.id}/versions/${c.version}/file`).bytes();
   if (!checkAgentFile(m, file).ok) return "sha256-mismatch";
   const index = parseIndex(await readJson("api/v1/index.json"));
+  const ixKey = wellKnown.signingKeys.find((k) => k.keyId === index.keyId);
+  if (!ixKey || !(await verifyIndexSignature(index, ixKey.publicKey))) return "bad-index-signature";
   if (index.revoked.some((r) => r.id === c.id && (r.version === null || r.version === c.version))) return "revoked";
   return "ok";
 }
@@ -39,6 +42,24 @@ describe("fixtures", () => {
     expect(counts["sha256-mismatch"]?.length).toBe(1);
     expect(counts["bad-signature"]?.length).toBe(1);
     expect(counts.revoked?.length).toBe(1);
+  });
+
+  test("served index is signed; the tampered copy (revocations emptied) is rejected", async () => {
+    const c = allCases.find((x) => x.expect === "bad-index-signature")!;
+    const good = parseIndex(await readJson("api/v1/index.json"));
+    const bad = parseIndex(await readJson("api/v1/index.tampered.json"));
+    const key = wellKnown.signingKeys.find((k) => k.keyId === c.keyId)!;
+    expect(good.keyId).toBe(c.keyId);
+    expect(await verifyIndexSignature(good, key.publicKey)).toBe(true);
+    expect(good.revoked.length).toBeGreaterThan(0);
+    expect(await verifyIndexSignature(bad, key.publicKey)).toBe(false);
+    expect(await verifyIndexSignature({ ...good, signature: undefined, keyId: undefined }, key.publicKey)).toBe(false);
+  });
+
+  test("index signature and keyId must come together", () => {
+    const { keyId: _k, ...noKey } = parseIndex(JSON.parse(JSON.stringify({ etag: "e", changed: [], revoked: [], signature: Buffer.alloc(64).toString("base64"), keyId: "a" })));
+    expect(() => parseIndex(noKey)).toThrow("come together");
+    expect(parseIndex({ etag: "e", changed: [], revoked: [] }).signature).toBeUndefined();
   });
 
   for (const c of cases) {

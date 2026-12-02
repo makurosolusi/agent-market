@@ -34,5 +34,11 @@
     "version": "2.0.0",
     "keyId": "test-2026-a",
     "expect": "revoked"
+  },
+  {
+    "id": "index",
+    "version": "",
+    "keyId": "test-2026-b",
+    "expect": "bad-index-signature"
   }
 ]
