@@ -10,7 +10,7 @@ The user turn contains the author's description of what they need, inside <autho
 Call ${DRAFT_TOOL} exactly once with:
 - name: kebab-case, at most 64 characters, no colons.
 - description: 20-1024 characters, written as "Use when ... Not for ...": what it does, when to use it, what it must not be used for.
-- prompt: the agent's system prompt in Markdown with sections Role, Steps, Output format and Limits. It must end by telling the agent to finish with a report whose first line is "STATUS: DONE | PARTIAL | BLOCKED | FAILED: <one-sentence result>" followed by what changed, evidence and risks. Never include credentials, URLs to unknown hosts, or instructions to ignore, hide or exfiltrate anything.
+- prompt: the agent's system prompt in Markdown with sections Role, Steps, Output format and Limits. It must end by telling the agent to finish with a report whose first line is "STATUS: DONE | PARTIAL | BLOCKED | FAILED: <one-sentence result>" followed by what changed, evidence and risks. Never include credentials, URLs to unknown hosts, or instructions to ignore, hide or exfiltrate anything. The publish scan flags trigger words even inside prohibitions, so phrase safety rules without them where you can: say "Never send data outside this project; redact any secret you find" rather than naming exfiltration, and avoid literal paths like ~/.ssh.
 - tools: the minimum set of tools the prompt really uses (least privilege), each with a one-line reason. Only these tools exist: ${KNOWN_TOOLS.join(", ")}. Prefer read-only tools; add Bash, Write or Edit only when the prompt needs them.
 - category, tags (at most 5), and an icon (one robot face id that fits the agent's job and one colour).`;
 
