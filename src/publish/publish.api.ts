@@ -36,6 +36,8 @@ export async function handlePublish(req: Request, d: PublishDeps): Promise<Respo
   if (csrf) return csrf;
   const p = requireAuth(req, d.store, d.now(), "publish");
   if (p instanceof Response) return p;
+  const limited = path === "/v1/publish/lint" ? null : d.limits?.check("publish", p.user.id, d.now());
+  if (limited) return limited;
   const body = await readBody(req);
   if (body instanceof Response) return body;
 

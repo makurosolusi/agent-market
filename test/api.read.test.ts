@@ -135,7 +135,7 @@ test("404 and 400 use the contract error shape", async () => {
     const e = parseError(await r.json());
     if (field) { expect(r.status).toBe(400); expect(e.error.field).toBe(field); } else expect(r.status).toBe(404);
   }
-  const r = await m.get("/v1/agents", { method: "POST" });
+  const r = await m.get("/v1/index", { method: "POST" });
   expect(r.status).toBe(405);
   expect(parseError(await r.json()).error.code).toBe("method_not_allowed");
 });

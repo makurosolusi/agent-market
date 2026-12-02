@@ -1,6 +1,6 @@
 /** Moderator routes under /v1/admin (queue + moderation log). Handler module: returns null for paths it does not own. */
 import { csrfBlocked, requireAuth } from "../auth/auth.guard.ts";
-import { approveQueueItem, CursorError, listModerationLog, listPending, rejectQueueItem } from "../db/index.ts";
+import { approveQueueItem, CursorError, listModerationLog, listPendingDetailed, rejectQueueItem } from "../db/index.ts";
 import { fail, readBody, type PublishDeps } from "./publish.http.ts";
 
 const REASON_MAX = 500;
@@ -52,15 +52,8 @@ export async function handleAdmin(req: Request, d: PublishDeps): Promise<Respons
   return new Response(null, { status: 204 });
 }
 
-/** Pending items with a readable agent id, version and the scan/lint evidence a moderator needs. */
+/** Pending items with a readable agent id, version and the scan/lint evidence a moderator needs (one join query). */
 function listQueue(d: PublishDeps, o: { cursor: string | null; limit?: number }) {
-  const page = listPending(d.db, o);
-  const items = page.items.map((q) => {
-    const row = d.db.query(
-      `SELECT u.handle || '/' || a.slug AS agent, v.version, v.scan_result AS scan FROM agents a JOIN users u ON u.id = a.author_id
-       LEFT JOIN agent_versions v ON v.id = ? WHERE a.id = ?`,
-    ).get(q.versionId, q.agentId) as { agent: string; version: string | null; scan: string | null } | null;
-    return { ...q, agent: row?.agent ?? null, version: row?.version ?? null, scan: row?.scan ? JSON.parse(row.scan) : null };
-  });
-  return { items, nextCursor: page.nextCursor };
+  const page = listPendingDetailed(d.db, o);
+  return { items: page.items.map(({ scan, ...q }) => ({ ...q, scan: scan ? JSON.parse(scan) : null })), nextCursor: page.nextCursor };
 }

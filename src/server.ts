@@ -5,6 +5,7 @@ import { createApp, fetchHandler } from "./api/router.api.ts";
 import { loadAuthConfig } from "./auth/auth.config.ts";
 import { tokenBucket } from "./auth/rate.limit.ts";
 import { openDb, sqliteAuthStore } from "./db/index.ts";
+import { startPruneJob } from "./jobs/downloads.prune.ts";
 import { loadSigner } from "./signing/key.store.ts";
 
 const DEFAULT_DB_PATH = "data/market.db";
@@ -20,6 +21,7 @@ mkdirSync(dirname(dbPath), { recursive: true });
 const db = openDb(dbPath);
 const store = sqliteAuthStore(db);
 const signer = await loadSigner(env);
+startPruneJob(db);
 
 // ponytail: the IP-hash salt rotates by UTC day in memory; a restart also rotates it. Move to the jobs loop when it exists.
 let salt = { day: -1, value: "" };
