@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { loadMe } from "../src/web/lib/use.me.ts";
 import { renderToStaticMarkup } from "react-dom/server";
 import { GoogleStep } from "../src/web/components/google.step.tsx";
 import { Wizard } from "../src/web/pages/setup.page.tsx";
@@ -38,4 +39,16 @@ test("settings form never shows saved secrets and locks env-pinned fields", () =
   expect(tag("BUILDER_MODEL")).toContain('disabled=""');
   expect(html).toContain("Set by the BUILDER_MODEL environment variable");
   expect(html).toContain("https://proxy.test");
+});
+
+test("loadMe skips /v1/me on /setup (no 503 noise) and asks the API elsewhere", async () => {
+  const calls: string[] = [];
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (u: string) => { calls.push(String(u)); return new Response(null, { status: 401 }); }) as unknown as typeof fetch;
+  try {
+    expect(await loadMe("/setup")).toBeNull();
+    expect(calls).toEqual([]);
+    expect(await loadMe("/market")).toBeNull();
+    expect(calls.length).toBe(1);
+  } finally { globalThis.fetch = real; }
 });
