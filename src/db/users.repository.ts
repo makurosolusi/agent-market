@@ -43,6 +43,24 @@ export function upsertGithubUser(db: Database, p: { githubId: number; handle: st
   return one(db, "github_id = ?", p.githubId)!;
 }
 
+/** Offset keeping local accounts' placeholder github_id (negative, unique) clear of tombstones (-id) and the local admin (-1). */
+const LOCAL_GITHUB_ID_BASE = 1_000_000_000;
+
+/** Creates a password account (role user); `hash` comes from Bun.password.hash. Throws when the handle is taken. */
+export function createLocalUser(db: Database, handle: string, hash: string): User {
+  db.query(
+    `INSERT INTO users (github_id, handle, display_name, created_at)
+     VALUES (-(? + (SELECT COALESCE(MAX(id), 0) + 1 FROM users)), ?, ?, ?)`,
+  ).run(LOCAL_GITHUB_ID_BASE, handle, handle, nowIso());
+  const u = getUserByHandle(db, handle)!;
+  db.query("INSERT INTO local_passwords (user_id, hash) VALUES (?, ?)").run(u.id, hash);
+  return u;
+}
+
+/** The stored password hash of a local account, or null (GitHub users have none). */
+export const getPasswordHash = (db: Database, id: number): string | null =>
+  (db.query("SELECT hash FROM local_passwords WHERE user_id = ?").get(id) as { hash: string } | null)?.hash ?? null;
+
 /** D12: toggle whether this user's hires are listed publicly (default off). */
 export function setShowHiresPublic(db: Database, userId: number, show: boolean): void {
   db.query("UPDATE users SET show_hires_public = ? WHERE id = ?").run(show ? 1 : 0, userId);

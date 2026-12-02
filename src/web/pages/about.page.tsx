@@ -14,7 +14,7 @@ export function AboutPage() {
         <li><strong>Download counts are public.</strong> We count installs per version, using a hash of the installation id that is kept for at most 30 days to avoid counting the same install twice in a day.</li>
         <li><strong>No IP addresses are stored.</strong> A visitor's address is only used in memory to rate-limit requests, mixed with a salt that changes every day, and is never written to the database.</li>
         <li><strong>Names are opt-in.</strong> Your handle appears in an agent's "Hired by" list only if you turn on "show my hires publicly" in your account. It is off by default.</li>
-        <li><strong>Signing in with GitHub</strong> stores your GitHub id, handle, display name and avatar link. Sessions use a cookie; API tokens are stored only as hashes.</li>
+        <li><strong>Signing in</strong> stores your handle and a salted password hash (accounts are created by an admin; GitHub sign-in is not available yet). Sessions use a cookie; API tokens are stored only as hashes.</li>
         <li><strong>Reviews and comments are public</strong> and show your handle. Reports are visible to moderators only; every moderator action is logged.</li>
         <li><strong>Deleting your account</strong> removes your hires, tokens and sessions, turns your reviews and comments into "deleted user", and unlists your agents.</li>
       </ul>

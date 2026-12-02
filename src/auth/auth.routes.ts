@@ -26,6 +26,7 @@ export async function handleAuth(req: Request, ip: string, d: AuthDeps): Promise
     return errorResponse(429, "rate_limited", "Too many auth requests", { "Retry-After": "60" });
   }
 
+  if (path.startsWith("/auth/github/") && !d.cfg.githubLogin) return errorResponse(404, "not_found", "Unknown auth route");
   if (path.startsWith("/auth/github/") && !(d.cfg.githubClientId && d.cfg.githubClientSecret)) {
     return errorResponse(503, "github_disabled", "GitHub sign-in is not configured on this market; an admin can set it up under Settings");
   }

@@ -23,4 +23,5 @@ export const runSetup = (settings: Settings, admin: { handle: string; password: 
 export const testAi = (settings: Settings, token: string | null) => sendJson<PingResult>("POST", "/v1/setup/test-ai", { settings }, tokenHeader(token)).then((r) => r!);
 export const getSettings = () => sendJson<SettingsView>("GET", "/v1/admin/settings").then((r) => r!);
 export const saveSettings = (settings: Settings) => sendJson<SettingsView>("PUT", "/v1/admin/settings", { settings }).then((r) => r!);
+export const createAccount = (handle: string, password: string) => sendJson<{ id: number; handle: string }>("POST", "/v1/admin/users", { handle, password }).then((r) => r!);
 export const localLogin = (handle: string, password: string) => sendJson("POST", "/auth/local/login", { handle, password });

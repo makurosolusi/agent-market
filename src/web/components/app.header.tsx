@@ -4,7 +4,7 @@ import { useMe } from "@/lib/use.me.ts";
 import { isModerator } from "@/lib/account.client.ts";
 import { ThemeToggle } from "@/components/theme.toggle.tsx";
 
-/** Sign-in page: GitHub when configured, plus the local admin's password form. */
+/** Sign-in page: the local password form (GitHub only with GITHUB_LOGIN=on). */
 export const LOGIN_PATH = "#/login";
 
 /** Top bar: brand, search (submits to Browse), About, "Sign in", Settings (admins), theme toggle. Wraps to two rows at phone width. */

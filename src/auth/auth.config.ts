@@ -3,6 +3,8 @@ export interface AuthConfig {
   /** Empty when GitHub sign-in is not configured (the GitHub routes then answer 503). */
   githubClientId: string;
   githubClientSecret: string;
+  /** GITHUB_LOGIN=on: the /auth/github/* routes exist. Off (the default) they answer 404. */
+  githubLogin?: boolean;
   sessionTtlMs: number;
 }
 
@@ -20,6 +22,7 @@ export function loadAuthConfig(env: Record<string, string | undefined> = Bun.env
     origin: need("PUBLIC_ORIGIN").replace(/\/+$/, ""),
     githubClientId: env.GITHUB_CLIENT_ID ?? "",
     githubClientSecret: env.GITHUB_CLIENT_SECRET ?? "",
+    githubLogin: env.GITHUB_LOGIN === "on",
     sessionTtlMs: SESSION_TTL_DAYS * DAY_MS,
   };
 }

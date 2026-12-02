@@ -260,4 +260,9 @@ export const MIGRATIONS: string[] = [
   -- Holds secrets (AI key, GitHub secret, admin password hash): the server keeps the DB file at mode 0600.
   CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
   `,
+  `
+  -- Password hashes of local accounts (authors created by an admin while GitHub sign-in is off).
+  -- A table, not a users column: SQLite has no ADD COLUMN IF NOT EXISTS, and entries must be re-runnable.
+  CREATE TABLE IF NOT EXISTS local_passwords (user_id INTEGER PRIMARY KEY REFERENCES users(id), hash TEXT NOT NULL);
+  `,
 ];

@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { AiFields, GithubFields, SiteFields } from "@/components/settings.fields.tsx";
+import { AiFields, SiteFields } from "@/components/settings.fields.tsx";
+import { AccountsPanel } from "@/components/accounts.panel.tsx";
 import { ErrorState } from "@/components/state.views.tsx";
 import { getSettings, saveSettings, type Settings, type SettingsView } from "@/lib/setup.client.ts";
 import { useAsync } from "@/lib/use.async.ts";
@@ -41,13 +42,15 @@ export function SettingsForm({ initial }: { initial: SettingsView }) {
   };
   const section = "space-y-3 rounded-xl border p-4";
   return (
+    <div className="space-y-6">
     <form className="max-w-2xl space-y-6" onSubmit={(e) => { e.preventDefault(); save(); }}>
       <h1 className="text-2xl font-semibold">Settings</h1>
       <section className={section} aria-label="Site"><h2 className="font-semibold">Site</h2><SiteFields v={v} set={set} view={view} /></section>
       <section className={section} aria-label="AI builder"><h2 className="font-semibold">AI builder</h2><AiFields v={v} set={set} view={view} token={null} /></section>
-      <section className={section} aria-label="GitHub sign-in"><h2 className="font-semibold">GitHub sign-in</h2><GithubFields v={v} set={set} view={view} origin={v.PUBLIC_ORIGIN ?? ""} /></section>
       {msg && <p role={msg.ok ? "status" : "alert"} className={msg.ok ? "text-sm" : "text-sm text-danger"}>{msg.text}</p>}
       <button disabled={busy} className="min-h-11 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground disabled:opacity-50">{busy ? "Saving…" : "Save settings"}</button>
     </form>
+    <AccountsPanel />
+    </div>
   );
 }
