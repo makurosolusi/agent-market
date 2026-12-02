@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { MyAgent, MyVersion } from "@/lib/account.client.ts";
 import { shortDate } from "@/lib/format.ts";
-import { agentHref } from "@/lib/hash.route.ts";
+import { agentHref } from "@/lib/path.route.ts";
 import { EmptyState } from "@/components/state.views.tsx";
 
 const STATUS_NOTE: Record<string, string> = { draft: "Draft: publish a version to list it", review: "Waiting for a moderator", listed: "Listed", unlisted: "Unlisted" };
@@ -13,7 +13,7 @@ export function MyAgentsView({ agents, onYank }: { agents: MyAgent[]; onYank: (a
   const [yanking, setYanking] = useState<string | null>(null);
   const [reason, setReason] = useState("");
   if (!agents.length) return <EmptyState title="You have not published an agent yet" hint="Describe one in the builder and it shows up here.">
-    <a href="#/builder" className="mt-3 inline-flex min-h-11 items-center rounded-md border px-4 text-sm font-medium">Open the builder</a>
+    <a href="/build" className="mt-3 inline-flex min-h-11 items-center rounded-md border px-4 text-sm font-medium">Open the builder</a>
   </EmptyState>;
   return (
     <ul className="space-y-4">

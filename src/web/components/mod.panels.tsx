@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { LogItem, QueueItem, ReportItem } from "@/lib/account.client.ts";
 import { shortDate } from "@/lib/format.ts";
 import { EmptyState } from "@/components/state.views.tsx";
-import { agentHref } from "@/lib/hash.route.ts";
+import { agentHref } from "@/lib/path.route.ts";
 
 const BTN = "min-h-11 rounded-md border px-4 text-sm font-medium";
 const LIST = "divide-y rounded-xl border bg-card";

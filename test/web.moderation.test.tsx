@@ -63,7 +63,7 @@ describe("My agents", () => {
     expect(html).toContain("Waiting for review");
   });
   test("no agents: points to the builder", () => {
-    expect(renderToStaticMarkup(<MyAgentsView agents={[]} onYank={noop} />)).toContain('href="#/builder"');
+    expect(renderToStaticMarkup(<MyAgentsView agents={[]} onYank={noop} />)).toContain('href="/build"');
   });
 });
 

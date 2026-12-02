@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { BotFace } from "@/bots/index.ts";
 
 /** Skeleton cards while a list loads. */
 export function LoadingGrid({ count = 6 }: { count?: number }) {
@@ -16,6 +17,19 @@ export function EmptyState({ title, hint, children }: { title: string; hint: str
       <p className="font-medium">{title}</p>
       <p className="mt-1 text-sm text-muted-foreground">{hint}</p>
       {children}
+    </div>
+  );
+}
+
+/** Whole-page 403 / 404: a bot face, what happened, and a way back to the market. */
+export function StatusPage({ code, title, hint }: { code: 403 | 404; title: string; hint: string }) {
+  return (
+    <div className="mx-auto max-w-md py-12 text-center">
+      <BotFace id={code === 403 ? "knight" : "cyclops"} size={120} decorative className="mx-auto" />
+      <p className="mt-4 font-mono text-sm text-muted-foreground">{code}</p>
+      <h1 className="mt-1 text-2xl font-semibold">{title}</h1>
+      <p className="mt-2 text-muted-foreground">{hint}</p>
+      <a href="/market" className="mt-6 inline-flex min-h-11 items-center rounded-md bg-primary px-5 text-sm font-medium text-primary-foreground">Go to the market</a>
     </div>
   );
 }

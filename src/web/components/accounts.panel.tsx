@@ -13,7 +13,7 @@ export function AccountsPanel() {
       const f = new FormData(form);
       setMsg(null);
       createAccount(String(f.get("handle")), String(f.get("password"))).then(
-        (u) => { form.reset(); setMsg({ ok: true, text: `Created ${u.handle}. Share the password with them; they sign in at #/login.` }); },
+        (u) => { form.reset(); setMsg({ ok: true, text: `Created ${u.handle}. Share the password with them; they sign in at /login.` }); },
         (x: Error) => setMsg({ ok: false, text: x.message }),
       );
     }}>

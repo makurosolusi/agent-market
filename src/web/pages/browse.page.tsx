@@ -1,39 +1,29 @@
 import { useAgentList } from "@/lib/use.agent.list.ts";
-import { CATEGORIES } from "@/lib/categories.ts";
-import { hashHref, type Route } from "@/lib/hash.route.ts";
-import { cn } from "@/lib/cn.ts";
+import { navigate, pathHref, type Route } from "@/lib/path.route.ts";
 import { AgentCard } from "@/components/agent.card.tsx";
 import { EmptyState, ErrorState, LoadingGrid } from "@/components/state.views.tsx";
 import type { ListQuery } from "@/lib/market.client.ts";
 
-const SORTS: { value: NonNullable<ListQuery["sort"]>; label: string }[] = [
+export const SORTS: { value: NonNullable<ListQuery["sort"]>; label: string }[] = [
   { value: "downloads", label: "Most downloaded" }, { value: "updated", label: "Recently updated" }, { value: "rating", label: "Top rated" },
 ];
-const chip = "inline-flex min-h-11 items-center rounded-full border px-4 text-sm";
 
-/** Browse route: search (`q`), category chips, sort, cursor-paged grid. Filters live in the URL hash. */
-export function BrowsePage({ route }: { route: Route }) {
+/** The /market grid: filters from the URL (`q`, `category`, `sort`), a sort select and cursor "Load more". */
+export function BrowseResults({ route, title }: { route: Route; title: string }) {
   const q = route.params.get("q") ?? "";
   const category = route.params.get("category") ?? "";
-  const sort = (SORTS.find((s) => s.value === route.params.get("sort"))?.value ?? "downloads");
+  const sort = SORTS.find((s) => s.value === route.params.get("sort"))?.value ?? "downloads";
   const list = useAgentList({ q, category, sort });
-  const href = (patch: Record<string, string>) => hashHref("/", { q, category, sort, ...patch });
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">{q ? `Results for "${q}"` : "Browse agents"}</h1>
-      <div className="flex flex-wrap items-center gap-2">
-        <nav aria-label="Category" className="flex flex-wrap gap-2">
-          <a href={href({ category: "" })} aria-current={category === "" ? "true" : undefined} className={cn(chip, category === "" && "bg-primary text-primary-foreground")}>All</a>
-          {CATEGORIES.map((c) => (
-            <a key={c} href={href({ category: c })} aria-current={category === c ? "true" : undefined} className={cn(chip, category === c && "bg-primary text-primary-foreground")}>{c}</a>
-          ))}
-        </nav>
+    <section aria-labelledby="results-title" className="space-y-4">
+      <div className="flex flex-wrap items-end gap-2">
+        <h2 id="results-title" className="text-xl font-semibold">{title}</h2>
         <label className="ml-auto flex items-center gap-2 text-sm">
           Sort
           <select
             value={sort}
-            onChange={(e) => { location.hash = href({ sort: e.target.value }); }}
+            onChange={(e) => navigate(pathHref("/market", { q, category, sort: e.target.value }), true)}
             className="min-h-11 rounded-md border border-input bg-background px-2"
           >
             {SORTS.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
@@ -44,8 +34,10 @@ export function BrowsePage({ route }: { route: Route }) {
       {list.status === "loading" && <LoadingGrid />}
       {list.status === "error" && <ErrorState message={list.error} onRetry={list.retry} />}
       {list.status === "ready" && list.items.length === 0 && (
-        <EmptyState title="No agents found" hint={q || category ? "Try a different search or clear the filters." : "Nothing has been published yet."}>
-          {(q || category) && <a href="#/" className="mt-3 inline-flex min-h-11 items-center underline">Clear filters</a>}
+        <EmptyState title="No bots found" hint={q || category ? "Try a different search or clear the filters." : "Nothing has been published yet."}>
+          {q || category
+            ? <a href="/market" className="mt-3 inline-flex min-h-11 items-center underline">Clear filters</a>
+            : <a href="/build" className="mt-3 inline-flex min-h-11 items-center rounded-md border px-4 text-sm font-medium">Build the first one</a>}
         </EmptyState>
       )}
       {list.items.length > 0 && (
@@ -60,6 +52,6 @@ export function BrowsePage({ route }: { route: Route }) {
           )}
         </>
       )}
-    </div>
+    </section>
   );
 }
