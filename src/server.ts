@@ -14,6 +14,7 @@ import { handleSetup } from "./settings/setup.api.ts";
 import { claimLinkAtStart, claimValid, withSetupClaim } from "./settings/setup.claim.ts";
 import { effectiveEnv, isSetUp, reviewRequired } from "./settings/settings.store.ts";
 import { DEFAULT_KEY_FILE, loadOrCreateSigner } from "./signing/key.store.ts";
+import { version } from "../package.json";
 
 // Only what must exist before the wizard can run is env (PORT, HOST, DATA_DIR); every other setting has a default or
 // lives in the settings table (first-run wizard at /setup), and env vars only override it.
@@ -24,6 +25,17 @@ const AUTH_BURST = 30;
 const AUTH_WINDOW_MS = 60_000;
 const BUILDER_BURST = 3;
 const DAY_MS = 86_400_000;
+
+const HELP = `agent-market ${version}: a marketplace for Claude Code subagents (web UI + /v1 API).
+
+Usage: agent-market [--help | --version]
+
+Environment: PORT (default ${DEFAULT_PORT}), HOST, DATA_DIR (default ./${DEFAULT_DATA_DIR}, relative to the working
+directory), MARKET_DB_PATH. Other settings come from the first-run wizard at /setup; see the README.`;
+const arg = Bun.argv[2];
+if (arg === "--version" || arg === "-v") { console.log(version); process.exit(0); }
+if (arg === "--help" || arg === "-h") { console.log(HELP); process.exit(0); }
+if (arg) { console.error(`agent-market: unknown argument "${arg}"\n\n${HELP}`); process.exit(2); }
 
 const env = Bun.env;
 const dbPath = env.MARKET_DB_PATH || join(env.DATA_DIR || DEFAULT_DATA_DIR, "market.db");
@@ -101,7 +113,8 @@ const server = Bun.serve({
   hostname: env.HOST || undefined,
   routes: routes(),
   fetch: handle,
-  development: env.NODE_ENV !== "production" && { hmr: true, console: true },
+  // The compiled binary serves its prebuilt frontend; HMR needs the source tree.
+  development: !Bun.isStandaloneExecutable && env.NODE_ENV !== "production" && { hmr: true, console: true },
 });
 console.log(`agent-market listening on ${server.url}`);
 // Google set up but no super_admin yet (claim cookie lost or expired): a fresh one-time claim link.
