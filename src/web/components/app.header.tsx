@@ -1,12 +1,17 @@
 import { LogIn } from "lucide-react";
 import { hashHref } from "@/lib/hash.route.ts";
+import { useMe } from "@/lib/use.me.ts";
+import { isModerator } from "@/lib/account.client.ts";
 import { ThemeToggle } from "@/components/theme.toggle.tsx";
 
 /** Sign-in entry served by the market's auth routes (outside the SPA). */
-export const LOGIN_PATH = "/auth/login";
+export const LOGIN_PATH = "/auth/github/login";
 
 /** Top bar: brand, search (submits to Browse), About, "Sign in with GitHub", theme toggle. Wraps to two rows at phone width. */
 export function AppHeader({ q }: { q: string }) {
+  const me = useMe();
+  const user = me.state === "ready" ? me.data : null;
+  const link = "inline-flex min-h-11 items-center rounded-md px-3 text-sm hover:bg-surface-hover";
   return (
     <header className="border-b bg-card">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-2 px-4 py-2">
@@ -33,9 +38,11 @@ export function AppHeader({ q }: { q: string }) {
         <nav aria-label="Main" className="ml-auto flex items-center gap-1">
           <a href="#/builder" className="inline-flex min-h-11 items-center rounded-md px-3 text-sm hover:bg-surface-hover">Build</a>
           <a href="#/about" className="inline-flex min-h-11 items-center rounded-md px-3 text-sm hover:bg-surface-hover">About</a>
-          <a href={LOGIN_PATH} className="inline-flex min-h-11 items-center gap-2 rounded-md border px-3 text-sm font-medium hover:bg-surface-hover">
+          {user && <a href="#/my-agents" className={link}>My agents</a>}
+          {isModerator(user) && <a href="#/moderation" className={link}>Moderation</a>}
+          {!user && <a href={LOGIN_PATH} className="inline-flex min-h-11 items-center gap-2 rounded-md border px-3 text-sm font-medium hover:bg-surface-hover">
             <LogIn aria-hidden className="size-4" /><span>Sign in<span className="max-sm:sr-only"> with GitHub</span></span>
-          </a>
+          </a>}
           <ThemeToggle />
         </nav>
       </div>
