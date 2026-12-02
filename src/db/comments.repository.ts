@@ -6,7 +6,8 @@ import { MAX_TEXT_CHARS } from "./reviews.repository.ts";
 export interface Comment {
   id: number;
   agentId: number;
-  userId: number;
+  /** null after the author deleted their account. */
+  userId: number | null;
   handle: string;
   parentId: number | null;
   body: string;
@@ -42,8 +43,8 @@ export function listComments(db: Database, agentId: number, o: { cursor?: string
   const limit = clampLimit(o.limit);
   const c = decodeCursor(o.cursor, 1);
   const rows = db.query(
-    `SELECT c.id, c.agent_id AS agentId, c.user_id AS userId, u.handle, c.parent_id AS parentId, c.body, c.created_at AS createdAt, c.edited_at AS editedAt
-     FROM comments c JOIN users u ON u.id = c.user_id
+    `SELECT c.id, c.agent_id AS agentId, c.user_id AS userId, COALESCE(u.handle, 'deleted user') AS handle, c.parent_id AS parentId, c.body, c.created_at AS createdAt, c.edited_at AS editedAt
+     FROM comments c LEFT JOIN users u ON u.id = c.user_id
      WHERE c.agent_id = ? AND c.hidden_at IS NULL AND c.id < ? ORDER BY c.id DESC LIMIT ?`,
   ).all(agentId, c ? Number(c[0]) : Number.MAX_SAFE_INTEGER, limit + 1) as Comment[];
   return toPage(rows, limit, (r) => [r.id]);

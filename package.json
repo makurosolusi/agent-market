@@ -6,6 +6,7 @@
   "private": true,
   "packageManager": "bun@1.4.2",
   "scripts": {
+    "start": "bun src/server.ts",
     "test": "bun test",
     "typecheck": "tsc --noEmit",
     "fixtures": "bun scripts/fixtures.ts"

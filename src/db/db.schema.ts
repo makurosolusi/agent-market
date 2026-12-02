@@ -218,4 +218,41 @@ export const MIGRATIONS: string[] = [
     PRIMARY KEY (user_id, day)
   ) WITHOUT ROWID;
   `,
+  // 2: reviews/comments keep their text when an account is deleted (plan 5.2), so user_id becomes
+  // nullable (NULL = "deleted user"). SQLite cannot drop NOT NULL in place: copy into a new table.
+  // Idempotent: a half-applied run leaves *_new tables that are dropped first.
+  `
+  DROP TABLE IF EXISTS reviews_new;
+  CREATE TABLE reviews_new (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agent_id INTEGER NOT NULL REFERENCES agents(id),
+    user_id INTEGER REFERENCES users(id),
+    rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5),
+    body TEXT NOT NULL DEFAULT '' CHECK (length(body) <= 2000),
+    version TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    hidden_at TEXT,
+    UNIQUE (agent_id, user_id)
+  );
+  INSERT INTO reviews_new SELECT id, agent_id, user_id, rating, body, version, created_at, updated_at, hidden_at FROM reviews;
+  DROP TABLE reviews;
+  ALTER TABLE reviews_new RENAME TO reviews;
+
+  DROP TABLE IF EXISTS comments_new;
+  CREATE TABLE comments_new (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    agent_id INTEGER NOT NULL REFERENCES agents(id),
+    user_id INTEGER REFERENCES users(id),
+    parent_id INTEGER REFERENCES comments_new(id),
+    body TEXT NOT NULL CHECK (length(body) BETWEEN 1 AND 2000),
+    created_at TEXT NOT NULL,
+    edited_at TEXT,
+    hidden_at TEXT
+  );
+  INSERT INTO comments_new SELECT id, agent_id, user_id, parent_id, body, created_at, edited_at, hidden_at FROM comments;
+  DROP TABLE comments;
+  ALTER TABLE comments_new RENAME TO comments;
+  CREATE INDEX IF NOT EXISTS comments_agent_idx ON comments (agent_id, id DESC);
+  `,
 ];

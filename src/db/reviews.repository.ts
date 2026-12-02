@@ -8,7 +8,8 @@ export const MAX_TEXT_CHARS = 2000;
 export interface Review {
   id: number;
   agentId: number;
-  userId: number;
+  /** null after the author deleted their account. */
+  userId: number | null;
   handle: string;
   rating: number;
   body: string;
@@ -56,10 +57,10 @@ export function listReviews(db: Database, agentId: number, o: { cursor?: string 
   const limit = clampLimit(o.limit);
   const c = decodeCursor(o.cursor, 1);
   const rows = db.query(
-    `SELECT r.id, r.agent_id AS agentId, r.user_id AS userId, u.handle, r.rating, r.body, r.version,
+    `SELECT r.id, r.agent_id AS agentId, r.user_id AS userId, COALESCE(u.handle, 'deleted user') AS handle, r.rating, r.body, r.version,
        EXISTS (SELECT 1 FROM hires h WHERE h.user_id = r.user_id AND h.agent_id = r.agent_id) AS hired,
        r.created_at AS createdAt, r.updated_at AS updatedAt
-     FROM reviews r JOIN users u ON u.id = r.user_id
+     FROM reviews r LEFT JOIN users u ON u.id = r.user_id
      WHERE r.agent_id = ? AND r.hidden_at IS NULL AND r.id < ? ORDER BY r.id DESC LIMIT ?`,
   ).all(agentId, c ? Number(c[0]) : Number.MAX_SAFE_INTEGER, limit + 1) as (Omit<Review, "hired"> & { hired: number })[];
   return toPage(rows.map((r) => ({ ...r, hired: r.hired === 1 })), limit, (r) => [r.id]);

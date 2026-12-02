@@ -1,0 +1,73 @@
+import type { Database } from "bun:sqlite";
+import type { AuthDeps } from "../auth/auth.routes.ts";
+import { handleAuth } from "../auth/auth.routes.ts";
+import type { AuthStore } from "../auth/auth.store.ts";
+import type { Signer } from "../signing/key.store.ts";
+import { CursorError } from "../db/index.ts";
+import { agentDetailApi, listAgentsApi } from "./agents.api.ts";
+import { apiError, badParam, notFound } from "./api.errors.ts";
+import { indexApi } from "./index.api.ts";
+import { handleMe } from "./me.api.ts";
+import { fileApi, manifestApi } from "./versions.api.ts";
+import { wellKnownApi, type MarketInfo } from "./wellknown.api.ts";
+
+export interface AppDeps {
+  db: Database;
+  signer: Signer;
+  store: AuthStore;
+  /** null when GitHub OAuth is not configured: /auth and /v1/me answer 503. */
+  auth: AuthDeps | null;
+  info: MarketInfo;
+  now?: () => number;
+}
+
+const READ = new Set(["GET", "HEAD"]);
+
+/** The whole HTTP surface except the web UI. `ip` comes from server.requestIP (behind Caddy: forwarded header). */
+export function createApp(d: AppDeps) {
+  const now = d.now ?? Date.now;
+
+  async function route(req: Request, ip: string): Promise<Response> {
+    const path = new URL(req.url).pathname;
+    if (path.startsWith("/auth/") || path === "/v1/me" || path.startsWith("/v1/me/")) {
+      if (!d.auth) return apiError(503, "auth_disabled", "Sign-in is not configured on this market");
+      return (path.startsWith("/auth/") ? await handleAuth(req, ip, d.auth) : await handleMe(req, d.auth)) ?? notFound("Unknown route");
+    }
+    const isWellKnown = path === "/.well-known/agent-market.json";
+    if (!isWellKnown && !path.startsWith("/v1/")) return notFound("Unknown route");
+    if (!READ.has(req.method)) return apiError(405, "method_not_allowed", "Method not allowed", undefined, { Allow: "GET, HEAD" });
+    if (isWellKnown) return wellKnownApi(req, d.info, d.signer);
+
+    const seg = path.slice(4).split("/").filter(Boolean).map((s) => { try { return decodeURIComponent(s); } catch { return "\0"; } });
+    if (seg.includes("\0")) return badParam("path", "Malformed percent-encoding");
+    if (seg[0] === "index" && seg.length === 1) return indexApi(req, d.db, d.signer);
+    if (seg[0] === "agents") {
+      if (seg.length === 1) return listAgentsApi(req, d.db);
+      const [, author, slug, kind, version, file] = seg as [string, string, string, string?, string?, string?];
+      if (seg.length === 3) return agentDetailApi(req, d.db, author, slug);
+      if (kind === "versions" && version) {
+        if (seg.length === 5) return manifestApi(req, d.db, author, slug, version);
+        if (seg.length === 6 && file === "file") return fileApi(req, d.db, d.store, now(), author, slug, version);
+      }
+    }
+    return notFound("Unknown route");
+  }
+
+  return {
+    async handle(req: Request, ip: string): Promise<Response> {
+      try {
+        return await route(req, ip);
+      } catch (e) {
+        if (e instanceof CursorError) return badParam("cursor", "Invalid cursor");
+        console.error(`api: ${req.method} ${new URL(req.url).pathname} failed:`, (e as Error).message);
+        return apiError(500, "internal", "Internal error");
+      }
+    },
+  };
+}
+
+export type App = ReturnType<typeof createApp>;
+
+/** Bun.serve fetch adapter: passes the peer address (raw IPs are only hashed downstream, never stored). */
+export const fetchHandler = (app: App) => (req: Request, server: { requestIP(r: Request): { address: string } | null }): Promise<Response> =>
+  app.handle(req, server.requestIP(req)?.address ?? "unknown");
