@@ -47,6 +47,7 @@ export function downloadStats(db: Database, agentId: number, days = 30): Downloa
 /** Delete dedupe rows past retention; returns rows removed. */
 export function pruneDownloadSeen(db: Database, now: Date = new Date()): number {
   const cutoff = dayOf(new Date(now.getTime() - SEEN_RETENTION_DAYS * 86_400_000));
+  db.query("DELETE FROM pack_download_seen WHERE day < ?").run(cutoff);
   return db.query("DELETE FROM download_seen WHERE day < ?").run(cutoff).changes;
 }
 

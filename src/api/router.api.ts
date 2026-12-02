@@ -14,6 +14,8 @@ import { CursorError } from "../db/index.ts";
 import { handleAdmin } from "../publish/admin.api.ts";
 import { handleLifecycle } from "../publish/lifecycle.api.ts";
 import { handleMyAgents } from "../publish/my.agents.api.ts";
+import { packsApi } from "../packs/packs.api.ts";
+import { handleMyPacks, handlePacks } from "../packs/packs.write.api.ts";
 import { handlePublish } from "../publish/publish.api.ts";
 import { authorApi, feedbackApi, isFeedbackKind } from "../social/feedback.read.api.ts";
 import { handleSocial } from "../social/feedback.write.api.ts";
@@ -81,7 +83,7 @@ export function createApp(d: AppDeps) {
     if (path === "/v1/session" && READ.has(req.method)) return sessionApi(req, d.auth);
     if (isAuthPath(path) || path === "/v1/me" || path.startsWith("/v1/me/")) {
       if (!d.auth) return apiError(503, "auth_disabled", "Sign-in is not configured on this market");
-      return (isAuthPath(path) ? await handleAuth(req, ip, d.auth) : (await handleMe(req, d.auth)) ?? handleMyHires(req, { db: d.db, cfg: d.auth.cfg, store: d.store, now }) ?? handleMyAgents(req, { db: d.db, cfg: d.auth.cfg, store: d.store, now })) ?? notFound("Unknown route");
+      return (isAuthPath(path) ? await handleAuth(req, ip, d.auth) : (await handleMe(req, d.auth)) ?? handleMyHires(req, { db: d.db, cfg: d.auth.cfg, store: d.store, now }) ?? handleMyAgents(req, { db: d.db, cfg: d.auth.cfg, store: d.store, now }) ?? handleMyPacks(req, { db: d.db, cfg: d.auth.cfg, store: d.store, now })) ?? notFound("Unknown route");
     }
     if (path.startsWith("/v1/") && (!READ.has(req.method) || path.startsWith("/v1/admin/") || path.startsWith("/v1/dev/"))) {
       if (!d.auth) return apiError(503, "auth_disabled", "Sign-in is not configured on this market");
@@ -89,7 +91,7 @@ export function createApp(d: AppDeps) {
       const bd = { db: d.db, cfg: pd.cfg, store: d.store, builder: d.builder ?? null, fetch: d.builderFetch ?? ((u: string, i: RequestInit) => fetch(u, i)), limiter: d.builderLimiter, now };
       const staff = await handleStaffApi(req, { db: d.db, cfg: pd.cfg, store: d.store, now, signer: d.signer, env, onChange: d.onSettingsChange });
       if (staff) return staff;
-      const res = (await handlePublish(req, pd)) ?? (await handleLifecycle(req, pd)) ?? (await handleAdmin(req, pd)) ?? (await handleSocial(req, pd)) ?? (await handleBuilder(req, bd))
+      const res = (await handlePublish(req, pd)) ?? (await handlePacks(req, pd)) ?? (await handleLifecycle(req, pd)) ?? (await handleAdmin(req, pd)) ?? (await handleSocial(req, pd)) ?? (await handleBuilder(req, bd))
         ?? (d.iconsDir ? await handleIcons(req, { cfg: pd.cfg, store: d.store, dir: d.iconsDir, now }) : null);
       if (res) return res;
     }
@@ -115,6 +117,7 @@ export function createApp(d: AppDeps) {
         if (seg.length === 6 && file === "file") return fileApi(req, d.db, d.store, now(), author, slug, version);
       }
     }
+    if (seg[0] === "packs") return packsApi(req, d.db, seg);
     if (seg[0] === "categories" && seg.length === 1) return jsonEtag(req, { items: listCategories(d.db) }, CACHE.list);
     if (seg[0] === "featured" && seg.length === 1) return jsonEtag(req, { items: listFeatured(d.db) }, CACHE.list);
     if (seg[0] === "authors" && seg.length === 2) return authorApi(req, d.db, seg[1]!);
