@@ -181,6 +181,8 @@ export function parseAgentDetail(v: unknown, p = "agent"): AgentDetail {
 
 export function parseIndex(v: unknown, p = "index"): IndexResponse {
   const o = obj(v, p);
+  if ((o.signature === undefined) !== (o.keyId === undefined)) throw new ContractError(p, "signature and keyId come together");
+  const sig = o.signature === undefined ? {} : { signature: base64(o.signature, `${p}.signature`, ED25519_SIGNATURE_BYTES), keyId: keyId(o.keyId, `${p}.keyId`) };
   return {
     etag: str(o.etag, `${p}.etag`, { max: 256 }),
     changed: arr(o.changed, `${p}.changed`, (x, q) => {
@@ -196,6 +198,7 @@ export function parseIndex(v: unknown, p = "index"): IndexResponse {
         at: isoDate(r.at, `${q}.at`),
       };
     }, 0, 100_000),
+    ...sig,
   };
 }
 

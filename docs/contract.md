@@ -56,6 +56,8 @@ Every version has a manifest (`VersionManifest`): `id`, `version`, `sha256` (hex
 
 `signature` is the standard base64 of the 64-byte Ed25519 signature over those bytes, made with the market key named by `keyId` (Web Crypto `"Ed25519"`, built into Bun). The served manifest is the seven fields plus `signature`.
 
+**Index signature.** `IndexResponse` also carries `signature` and `keyId`. Canonical bytes = UTF-8 `JSON.stringify` of `{etag, changed, revoked}` in that order, compact, with each `changed` item as `{id, latestVersion, updatedAt}` and each `revoked` item as `{id, version, reason, at}` (`canonicalIndexBytes`); `signature` and `keyId` are not covered. The market always serves both; parsers accept their absence so older copies still load, and a client that needs revocations must treat an unsigned or unverifiable index as failed (`verifyIndexSignature`). This stops a mirror or cache from hiding a revocation.
+
 **Signing keys** are listed in the well-known document: `keyId`, `alg` ("Ed25519"), `publicKey` (base64 of the raw 32-byte key), `validFrom`. A rotated key also carries `rotatedFrom` (the previous `keyId`) and `rotationSig`: the previous key's signature over UTF-8 `JSON.stringify({keyId, alg, publicKey, validFrom})` of the new key (`canonicalRotationBytes`).
 
 **Client verification order** (claude-manager):
@@ -65,7 +67,7 @@ Every version has a manifest (`VersionManifest`): `id`, `version`, `sha256` (hex
 3. `verifyManifestSignature`; refuse on false.
 4. Download the file; `checkAgentFile` (size, then sha256); refuse on mismatch and write nothing.
 5. Check the agent.md frontmatter `tools` equals the manifest `tools`.
-6. Refuse a version listed in `/v1/index` `revoked[]` (`version: null` revokes every version of the agent).
+6. Verify the index signature (same key selection as step 2), then refuse a version listed in `/v1/index` `revoked[]` (`version: null` revokes every version of the agent).
 
 ## Fixtures
 
@@ -74,4 +76,4 @@ Every version has a manifest (`VersionManifest`): `id`, `version`, `sha256` (hex
 - `keys.test-only.json`: two **test-only** keys derived from public seeds (`test-2026-b` is rotated from `test-2026-a`). Never trust them outside tests.
 - `packages/<author>/<slug>/`: agent.md + market.json as an author would submit them.
 - `api/`: one file per read endpoint, laid out like the URL paths. `routes.json` maps each request (`"GET /v1/index"`) to its file, so a fake market is a lookup table.
-- `cases.json`: the expected client outcome per agent: three `ok` (one signed with the rotated key), one `sha256-mismatch` (served bytes changed after signing, same size), one `bad-signature`, one `revoked`.
+- `cases.json`: the expected client outcome per agent: three `ok` (one signed with the rotated key), one `sha256-mismatch` (served bytes changed after signing, same size), one `bad-signature`, one `revoked`; plus one `id: "index"` entry, `bad-index-signature` (`api/v1/index.tampered.json`: revocations emptied after signing).

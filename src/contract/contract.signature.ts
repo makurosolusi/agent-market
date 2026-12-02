@@ -1,5 +1,5 @@
 /** Canonical bytes, sha256 and Ed25519 sign/verify for version manifests and key rotations (Web Crypto, built into Bun). */
-import { SIGNING_ALG, type SignedManifest, type SigningKey, type VersionManifest } from "./contract.types.ts";
+import { SIGNING_ALG, type IndexResponse, type SignedManifest, type SigningKey, type VersionManifest } from "./contract.types.ts";
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 const fromB64 = (s: string) => Uint8Array.from(Buffer.from(s, "base64"));
@@ -21,6 +21,19 @@ export function canonicalManifestBytes(m: VersionManifest): Uint8Array<ArrayBuff
 export function canonicalRotationBytes(k: Pick<SigningKey, "keyId" | "alg" | "publicKey" | "validFrom">): Uint8Array<ArrayBuffer> {
   const { keyId, alg, publicKey, validFrom } = k;
   return utf8(JSON.stringify({ keyId, alg, publicKey, validFrom }));
+}
+
+/**
+ * The exact bytes an index signature covers: compact JSON `{etag, changed[], revoked[]}`, fixed key order at every level,
+ * UTF-8. `signature` and `keyId` are never part of it.
+ */
+export function canonicalIndexBytes(ix: IndexResponse): Uint8Array<ArrayBuffer> {
+  const { etag, changed, revoked } = ix;
+  return utf8(JSON.stringify({
+    etag,
+    changed: changed.map(({ id, latestVersion, updatedAt }) => ({ id, latestVersion, updatedAt })),
+    revoked: revoked.map(({ id, version, reason, at }) => ({ id, version, reason, at })),
+  }));
 }
 
 export const importPublicKey = (publicKeyB64: string) =>
@@ -64,4 +77,16 @@ export function checkAgentFile(m: VersionManifest, bytes: Uint8Array): { ok: tru
   if (bytes.byteLength !== m.size) return { ok: false, reason: "size" };
   if (sha256Hex(bytes) !== m.sha256) return { ok: false, reason: "sha256" };
   return { ok: true };
+}
+
+/** Returns `ix` with `signature` and `keyId` added. */
+export async function signIndex(ix: IndexResponse, privateKey: CryptoKey, keyId: string): Promise<IndexResponse> {
+  const { etag, changed, revoked } = ix;
+  return { etag, changed, revoked, signature: toB64(await crypto.subtle.sign(SIGNING_ALG, privateKey, canonicalIndexBytes(ix))), keyId };
+}
+
+/** True when `ix.signature` is valid for `ix` under `publicKeyB64` (false when unsigned). The caller picks the key by `ix.keyId`. */
+export async function verifyIndexSignature(ix: IndexResponse, publicKeyB64: string): Promise<boolean> {
+  if (!ix.signature) return false;
+  return crypto.subtle.verify(SIGNING_ALG, await importPublicKey(publicKeyB64), fromB64(ix.signature), canonicalIndexBytes(ix));
 }
