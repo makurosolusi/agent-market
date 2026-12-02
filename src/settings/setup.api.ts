@@ -26,7 +26,7 @@ import { keyFingerprint, type Signer } from "../signing/key.store.ts";
 import { adminInputError, checkLocalLogin, createLocalAdmin, sessionCookie } from "./local.admin.ts";
 import { CLAIM_TTL_MS, issueClaim } from "./setup.claim.ts";
 import { parseSettings } from "./settings.parse.ts";
-import { effectiveEnv, getSetting, isSetUp, LOCAL_ADMIN_PASSWORD_HASH, SETUP_DONE, setSettings, settingsView } from "./settings.store.ts";
+import { effectiveEnv, isSetUp, localLoginOn, SETUP_DONE, setSettings, settingsView } from "./settings.store.ts";
 
 export interface SetupDeps {
   db: Database;
@@ -92,7 +92,7 @@ function status(req: Request, ip: string, d: SetupDeps): Response {
     siteName: eff.MARKET_NAME ?? null,
     googleSignIn: !!(eff.GOOGLE_CLIENT_ID && eff.GOOGLE_CLIENT_SECRET),
     githubSignIn: eff.GITHUB_LOGIN === "on" && !!(eff.GITHUB_CLIENT_ID && eff.GITHUB_CLIENT_SECRET),
-    localSignIn: getSetting(d.db, LOCAL_ADMIN_PASSWORD_HASH) !== null,
+    localSignIn: localLoginOn(d.db, d.env),
     signingKey: { keyId: active.keyId, publicKey: active.publicKey, fingerprint: keyFingerprint(active.publicKey) },
   });
 }
@@ -147,6 +147,7 @@ async function localLogin(req: Request, ip: string, d: SetupDeps): Promise<Respo
   if (!cfg) return fail(503, "auth_disabled", "Sign-in is not configured on this market");
   const csrf = csrfBlocked(req, cfg);
   if (csrf) return csrf;
+  if (!localLoginOn(d.db, d.env)) return fail(403, "local_login_off", "Password sign-in is turned off on this market; sign in with Google");
   if (!d.limiter.take(ipKey(ip, d.ipSalt()), d.now())) return fail(429, "rate_limited", "Too many sign-in attempts; wait a minute");
   const body = await readBody(req);
   if (body instanceof Response) return body;

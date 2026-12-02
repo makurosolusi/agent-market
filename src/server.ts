@@ -10,6 +10,7 @@ import { openDb, sqliteAuthStore } from "./db/index.ts";
 import { startPruneJob } from "./jobs/downloads.prune.ts";
 import { withFirstGithubAdmin } from "./settings/local.admin.ts";
 import { handleSetup } from "./settings/setup.api.ts";
+import { claimLinkAtStart, claimValid } from "./settings/setup.claim.ts";
 import { effectiveEnv, isSetUp } from "./settings/settings.store.ts";
 import { DEFAULT_KEY_FILE, loadOrCreateSigner } from "./signing/key.store.ts";
 
@@ -49,7 +50,8 @@ function buildApi() {
   let auth = null;
   if (isSetUp(db, env)) {
     try {
-      auth = { cfg: loadAuthConfig(cfg), store, fetch: (u: string, i?: RequestInit) => fetch(u, i), limiter: authLimiter, ipSalt, now: Date.now };
+      auth = { cfg: loadAuthConfig(cfg), store, fetch: (u: string, i?: RequestInit) => fetch(u, i), limiter: authLimiter, ipSalt, now: Date.now,
+        verifyClaim: (t: string) => claimValid(db, t, Date.now()), avatarsDir: join(dataDir, "avatars") };
     } catch (e) {
       console.warn(`server: sign-in disabled (${(e as Error).message})`);
     }
@@ -76,7 +78,7 @@ const handle = async (req: Request, srv: Srv): Promise<Response> =>
 const routes = () => ({
   "/*": isSetUp(db, env) ? index : () => Response.redirect("/setup", 302),
   "/setup": index,
-  "/v1/*": handle, "/auth/*": handle, "/.well-known/*": handle, "/assets/icons/*": handle,
+  "/v1/*": handle, "/auth/*": handle, "/.well-known/*": handle, "/assets/icons/*": handle, "/assets/avatars/*": handle,
 });
 
 const server = Bun.serve({
@@ -86,4 +88,7 @@ const server = Bun.serve({
   development: env.NODE_ENV !== "production" && { hmr: true, console: true },
 });
 console.log(`agent-market listening on ${server.url}`);
+// Google set up but no super_admin yet (claim cookie lost or expired): a fresh one-time claim link.
+const claimLink = claimLinkAtStart(db, env, Date.now());
+if (claimLink) console.log(`agent-market: no super admin yet. Open this link in your browser and sign in with Google to become super admin: ${claimLink}`);
 if (setupToken) console.log(`agent-market: not set up yet. Open ${new URL("/setup", server.url)} from this machine, or from elsewhere: ${new URL(`/setup?token=${setupToken}`, server.url)}`);
