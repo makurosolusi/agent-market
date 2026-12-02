@@ -17,9 +17,17 @@ import { handlePublish } from "../publish/publish.api.ts";
 import { authorApi, feedbackApi, isFeedbackKind } from "../social/feedback.read.api.ts";
 import { handleSocial } from "../social/feedback.write.api.ts";
 import { agentDetailApi, listAgentsApi } from "./agents.api.ts";
-import { apiError, badParam, notFound } from "./api.errors.ts";
+import { apiError, badParam, CACHE, jsonEtag, notFound } from "./api.errors.ts";
 import { indexApi } from "./index.api.ts";
-import { handleMe } from "./me.api.ts";
+import { handleMe, handleMyHires } from "./me.api.ts";
+import { authenticate } from "../auth/auth.guard.ts";
+import { isSuperAdmin } from "../auth/roles.ts";
+import { handleCategories, listCategories } from "../admin/categories.api.ts";
+import { handleFeatured, listFeatured } from "../admin/featured.api.ts";
+import { flagOn, handleDevFlags } from "../dev/flags.api.ts";
+import { captureConsole, recordRequestError } from "../dev/logs.buffer.ts";
+import { handleDevSystem } from "../dev/system.api.ts";
+import { handleDevUsers } from "../dev/users.api.ts";
 import { fileApi, manifestApi } from "./versions.api.ts";
 import { wellKnownApi, type MarketInfo } from "./wellknown.api.ts";
 
@@ -41,6 +49,10 @@ export interface AppDeps {
   builderLimiter?: RateLimiter;
   /** Where sanitised PNG icons live (<data dir>/icons); omitted = icon routes are off. */
   iconsDir?: string;
+  /** Process env: env-pinned flags and the settings source shown in /dev › System. Defaults to none. */
+  env?: Record<string, string | undefined>;
+  /** Called after /dev › Flags changes a setting so the server rebuilds auth from it. */
+  onSettingsChange?: () => void;
 }
 
 const READ = new Set(["GET", "HEAD"]);
@@ -49,6 +61,12 @@ const READ = new Set(["GET", "HEAD"]);
 export function createApp(d: AppDeps) {
   const now = d.now ?? Date.now;
   const limits = d.limits ?? writeLimits();
+  const env = d.env ?? {};
+  captureConsole();
+
+  /** MAINTENANCE: every API write except a super_admin's answers 503 (sign-in under /auth keeps working). */
+  const maintenanceBlocks = (req: Request): boolean =>
+    flagOn(d.db, env, "MAINTENANCE") && !isSuperAdmin(authenticate(req, d.store, now())?.user);
 
   async function route(req: Request, ip: string): Promise<Response> {
     const path = new URL(req.url).pathname;
@@ -58,14 +76,21 @@ export function createApp(d: AppDeps) {
       const cfg = d.auth?.cfg ?? { origin: d.info.url, githubClientId: "", githubClientSecret: "", sessionTtlMs: 0 };
       return (await handleIcons(req, { cfg, store: d.store, dir: d.iconsDir, now })) ?? notFound("Unknown route");
     }
+    if (!READ.has(req.method) && path.startsWith("/v1/") && maintenanceBlocks(req)) {
+      return apiError(503, "maintenance", "The market is in maintenance mode; changes are paused. Try again later.", undefined, { "Retry-After": "300" });
+    }
     if (path.startsWith("/auth/") || path === "/v1/me" || path.startsWith("/v1/me/")) {
       if (!d.auth) return apiError(503, "auth_disabled", "Sign-in is not configured on this market");
-      return (path.startsWith("/auth/") ? await handleAuth(req, ip, d.auth) : (await handleMe(req, d.auth)) ?? handleMyAgents(req, { db: d.db, cfg: d.auth.cfg, store: d.store, now })) ?? notFound("Unknown route");
+      return (path.startsWith("/auth/") ? await handleAuth(req, ip, d.auth) : (await handleMe(req, d.auth)) ?? handleMyHires(req, { db: d.db, cfg: d.auth.cfg, store: d.store, now }) ?? handleMyAgents(req, { db: d.db, cfg: d.auth.cfg, store: d.store, now })) ?? notFound("Unknown route");
     }
-    if (path.startsWith("/v1/") && (!READ.has(req.method) || path.startsWith("/v1/admin/"))) {
+    if (path.startsWith("/v1/") && (!READ.has(req.method) || path.startsWith("/v1/admin/") || path.startsWith("/v1/dev/"))) {
       if (!d.auth) return apiError(503, "auth_disabled", "Sign-in is not configured on this market");
       const pd = { db: d.db, signer: d.signer, cfg: d.auth.cfg, store: d.store, now, limits };
       const bd = { db: d.db, cfg: pd.cfg, store: d.store, builder: d.builder ?? null, fetch: d.builderFetch ?? ((u: string, i: RequestInit) => fetch(u, i)), limiter: d.builderLimiter, now };
+      const sd = { db: d.db, cfg: pd.cfg, store: d.store, now };
+      const staff = (await handleCategories(req, sd)) ?? (await handleFeatured(req, sd)) ?? (await handleDevUsers(req, sd))
+        ?? (await handleDevSystem(req, { ...sd, signer: d.signer, env })) ?? (await handleDevFlags(req, { ...sd, env, onChange: d.onSettingsChange }));
+      if (staff) return staff;
       const res = (await handlePublish(req, pd)) ?? (await handleAdmin(req, pd)) ?? (await handleSocial(req, pd)) ?? (await handleBuilder(req, bd))
         ?? (d.iconsDir ? await handleIcons(req, { cfg: pd.cfg, store: d.store, dir: d.iconsDir, now }) : null);
       if (res) return res;
@@ -88,17 +113,34 @@ export function createApp(d: AppDeps) {
         if (seg.length === 6 && file === "file") return fileApi(req, d.db, d.store, now(), author, slug, version);
       }
     }
+    if (seg[0] === "categories" && seg.length === 1) return jsonEtag(req, { items: listCategories(d.db) }, CACHE.list);
+    if (seg[0] === "featured" && seg.length === 1) return jsonEtag(req, { items: listFeatured(d.db) }, CACHE.list);
     if (seg[0] === "authors" && seg.length === 2) return authorApi(req, d.db, seg[1]!);
     return notFound("Unknown route");
   }
 
+  /** Caller id for the error log; a failing store must not replace the original error. */
+  const userIdOf = (req: Request): number | null => {
+    try {
+      return authenticate(req, d.store, now())?.user.id ?? null;
+    } catch (e) {
+      console.warn(`api: could not identify the caller for the error log: ${(e as Error).message}`);
+      return null;
+    }
+  };
+
   return {
     async handle(req: Request, ip: string): Promise<Response> {
+      const path = new URL(req.url).pathname;
       try {
-        return await route(req, ip);
+        const res = await route(req, ip);
+        // 503 is an expected state (maintenance, sign-in or builder off), not a failure worth a log line
+        if (res.status >= 500 && res.status !== 503) recordRequestError(req.method, path, res.status, userIdOf(req), "");
+        return res;
       } catch (e) {
         if (e instanceof CursorError) return badParam("cursor", "Invalid cursor");
-        console.error(`api: ${req.method} ${new URL(req.url).pathname} failed:`, (e as Error).message);
+        console.error(`api: ${req.method} ${path} failed:`, (e as Error).message);
+        recordRequestError(req.method, path, 500, userIdOf(req), (e as Error).message);
         return apiError(500, "internal", "Internal error");
       }
     },

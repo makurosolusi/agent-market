@@ -60,9 +60,11 @@ Not used by claude-manager; documented so other clients can build on it. Writes 
 | `GET /assets/icons/{sha256}.png` | Public, immutable, `nosniff`, no cookies |
 | `POST /v1/agents` | Creates a listing. Optional `iconKind` + `iconRef`: `bot` with `"<bot-id>:<color>"` (BOT_ICON_IDS), `curated` with `"<lucide-id>:<color>"` (default `wrench:slate`) or `png` with the sha256 from `POST /v1/icons` |
 | `PATCH /v1/agents/{a}/{s}` | Owner only. Any of `title`, `summary`, `category`, `tags`, `license`, `homepage`, `repository`, `iconKind` + `iconRef`. 204 on success |
+| `GET /v1/categories` | Public. Browse categories in display order: `{items: [{slug, label, botIcon}]}` (`botIcon` is a bot id). Agents' `category` stays a free string |
+| `GET /v1/featured` | Public. Admin-picked agents in order: `{items: AgentSummary[]}` (listed agents only, at most 24) |
 | `GET /v1/me/agents` | Your own agents in every status with their versions (`yanked`, `review`: `pending`, `approved`, `rejected` or null) |
 
-Moderator and admin routes (role from `GET /v1/me`; anyone else gets 403):
+Admin routes (role `admin` or `super_admin` from `GET /v1/me`; anyone else gets 403):
 
 | Request | Notes |
 |---|---|
@@ -70,6 +72,22 @@ Moderator and admin routes (role from `GET /v1/me`; anyone else gets 403):
 | `GET /v1/admin/reports` · `POST /v1/admin/reports/{id}/resolve` `{outcome: "actioned"\|"dismissed"}` | Open reports with a readable `target` |
 | `GET /v1/admin/moderation-log` | Append-only log, newest first |
 | `POST /v1/comments/{id}/hide` · `/unhide` · `POST /v1/reviews/{id}/hide` · `/unhide` | Optional `reason` |
+| `GET /v1/admin/categories` · `PUT /v1/admin/categories/{slug}` `{label, botIcon?, sort?, hidden?}` | All categories with `sort` and `hidden`; PUT creates or changes one (204) |
+| `PUT /v1/admin/featured` `{ids: ["author/slug", ...]}` | Replaces the featured list in that order; an unknown or unlisted id is 404 and nothing changes |
+
+Super admin routes (`super_admin` only; admins and users get 403). Every change writes a `moderation_log` row (settings by key name, never the value):
+
+| Request | Notes |
+|---|---|
+| `GET /v1/dev/users?q=&role=&status=&cursor=&limit=` | Search handle, name or email; filter by `role` (`user`, `admin`, `super_admin`) and `status` (`active`, `banned`, `deactivated`); 50 per page |
+| `POST /v1/dev/users/{id}/{action}` | `ban` `{reason}` (sessions and tokens revoked, agents unlisted, posts hidden), `unban`, `deactivate`, `reactivate`, `delete` (anonymised) with optional `{reason}`; `role` `{role}`; `signout`. 409 `last_super_admin` when it would remove the only active super admin |
+| `GET /v1/dev/users/{id}/audit` | That user's `moderation_log` rows, newest first, paginated |
+| `GET /v1/dev/team` · `POST /v1/dev/team` `{email, role}` · `DELETE /v1/dev/team/{email}` | Pending role invites; add an `admin`/`super_admin` (`{how: "promoted"\|"invited"}`); withdraw an invite |
+| `GET /v1/dev/flags` · `PUT /v1/dev/flags/{key}` `{on}` | `MAINTENANCE`, `GITHUB_LOGIN`, `LOCAL_LOGIN` as `{key, on, fromEnv, isDefault}`; an env-pinned flag answers 409 `pinned_by_env` |
+| `GET /v1/dev/system` · `POST /v1/dev/system/backup` · `POST /v1/dev/system/prune-sessions` | Version, Bun, uptime, DB size, migrations, signing key ids, settings source per key (never values); `VACUUM INTO` backup; prune expired sessions |
+| `GET /v1/dev/logs?after=&level=&kind=&q=` | In-memory ring of the last 2,000 console lines and 5xx request errors (method, path, user id); emails and secrets masked |
+
+While `MAINTENANCE` is on, every API write except a super admin's answers 503 `maintenance`; reads, downloads and sign-in keep working.
 
 
 ## Signatures

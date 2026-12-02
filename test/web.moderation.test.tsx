@@ -10,6 +10,14 @@ import { AboutPage } from "../src/web/pages/about.page.tsx";
 import { fileReport, getMe, listReports, resolveReport } from "../src/web/lib/account.client.ts";
 import { isAdmin } from "../src/web/components/require.role.tsx";
 import { MarketError } from "../src/web/lib/market.client.ts";
+import { Page } from "../src/web/app.tsx";
+import { ADMIN_NAV } from "../src/web/pages/admin/admin.page.tsx";
+import { FeaturedEditor } from "../src/web/pages/admin/catalog.panels.tsx";
+import { listDevUsers, setFlag, userAction } from "../src/web/pages/admin/staff.client.ts";
+import { ConfirmDialog } from "../src/web/pages/admin/staff.layout.tsx";
+import { DEV_NAV, FlagsView } from "../src/web/pages/dev/dev.page.tsx";
+import { confirmFor } from "../src/web/pages/dev/users.panel.tsx";
+import { SettingsForm } from "../src/web/pages/settings.page.tsx";
 
 const noop = () => {};
 const realFetch = globalThis.fetch;
@@ -117,5 +125,85 @@ describe("privacy copy", () => {
     expect(html).toContain("Names are opt-in");
     expect(html).toContain("No IP addresses are stored");
     expect(html).not.toMatch(/verified safe|\bsafe\b/i);
+  });
+});
+
+describe("/admin and /dev pages", () => {
+  const route = (path: string) => ({ path: path.split("?")[0]!, params: new URLSearchParams(path.split("?")[1] ?? "") });
+  const ready = (role: "user" | "admin" | "super_admin") => ({ state: "ready" as const, data: { id: 1, handle: "h", displayName: "h", role } });
+  const page = (path: string, role: "user" | "admin" | "super_admin") => renderToStaticMarkup(<Page route={route(path)} me={ready(role)} />);
+
+  test("admin area: left subnav plus a phone select, current section marked; unknown section 404", () => {
+    const html = page("/admin/featured", "admin");
+    for (const n of ADMIN_NAV) expect(html).toContain(`href="${n.href}"`);
+    expect(html).toMatch(/aria-current="page"[^>]*>Featured</);
+    expect(html).toContain("Admin section");
+    expect(html).toMatch(/<option value="\/admin\/featured" selected="">/);
+    expect(page("/admin/nope", "admin")).toContain("Page not found");
+  });
+
+  test("/dev is super_admin only; an admin sees the 403 page, a super_admin the Dev nav", () => {
+    expect(page("/dev/users", "admin")).toContain("403");
+    const html = page("/dev", "super_admin");
+    for (const n of DEV_NAV) expect(html).toContain(`href="${n.href}"`);
+    expect(html).toMatch(/aria-current="page"[^>]*>Users</);
+    expect(html).toContain("Search handle, name or email");
+  });
+
+  test("confirm dialogs name the target; ban needs a reason, delete the typed handle", () => {
+    const u = { id: 5, handle: "eve", displayName: null, email: null, role: "user" as const, status: "active" as const, banReason: null, createdAt: "2026-01-01T00:00:00Z", lastLoginAt: null };
+    const ban = confirmFor(u, "ban", noop);
+    expect([ban.title, ban.reason, ban.danger]).toEqual(["Ban @eve?", "required", true]);
+    const del = confirmFor(u, "delete", noop);
+    expect(del.typeToConfirm).toBe("eve");
+    expect(confirmFor(u, "role", noop, "super_admin").title).toBe("Make @eve super admin?");
+    const html = renderToStaticMarkup(<ConfirmDialog spec={del} onClose={noop} />);
+    expect(html).toContain("Delete @eve?");
+    expect(html).toContain("Type <span class=\"font-mono\">eve</span> to confirm");
+    expect(html).toMatch(/<button type="submit" disabled=""/); // nothing typed yet
+  });
+
+  test("flags: env-pinned flags are read-only switches; defaults are labelled", () => {
+    const html = renderToStaticMarkup(<FlagsView onToggle={noop} flags={[
+      { key: "MAINTENANCE", on: false, fromEnv: false, isDefault: true },
+      { key: "GITHUB_LOGIN", on: true, fromEnv: true, isDefault: false },
+      { key: "LOCAL_LOGIN", on: false, fromEnv: false, isDefault: true },
+    ]} />);
+    expect(html).toContain("Password sign-in");
+    expect(html).toContain("Set by the GITHUB_LOGIN environment variable.");
+    expect(html).toMatch(/role="switch" aria-checked="true" aria-label="GitHub sign-in" disabled=""/);
+    expect(html).toContain("Not set; using the default.");
+  });
+
+  test("featured editor lists the order with labelled move/remove buttons", () => {
+    const html = renderToStaticMarkup(<FeaturedEditor initial={[{ id: "a/one", title: "One" }, { id: "a/two", title: "Two" }]} />);
+    expect(html).toContain('aria-label="Move a/one down"');
+    expect(html).toContain('aria-label="Remove a/two"');
+    expect(html).toMatch(/disabled="" aria-label="Move a\/one up"/);
+    expect(renderToStaticMarkup(<FeaturedEditor initial={[]} />)).toContain("Nothing featured yet");
+  });
+
+  test("settings: sign-in fields are read-only for admins and editable for super admins", () => {
+    const view = { values: { PUBLIC_ORIGIN: "https://m.test" }, secrets: { GOOGLE_CLIENT_SECRET: true }, fromEnv: [] };
+    const tag = (html: string, name: string) => html.match(new RegExp(`<(input|select)[^>]*name="${name}"[^>]*>`))![0];
+    const admin = renderToStaticMarkup(<SettingsForm initial={view} />);
+    expect(admin).toContain("https://m.test/auth/google/callback");
+    expect(admin).toContain("Only super admins can change sign-in settings.");
+    for (const k of ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "LOCAL_LOGIN"]) expect(tag(admin, k)).toContain('disabled=""');
+    const sup = renderToStaticMarkup(<SettingsForm initial={view} canEditSignIn />);
+    for (const k of ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "LOCAL_LOGIN"]) expect(tag(sup, k)).not.toContain('disabled=""');
+    expect(tag(sup, "GOOGLE_CLIENT_SECRET")).toContain('placeholder="Saved; leave empty to keep"');
+  });
+
+  test("staff client: user actions, filters and flags hit the right URLs", async () => {
+    const calls = stubFetch(new Response(null, { status: 204 }));
+    await userAction(5, "ban", { reason: "spam" });
+    expect([calls[0]!.url, calls[0]!.init.method, JSON.parse(String(calls[0]!.init.body))]).toEqual(["/v1/dev/users/5/ban", "POST", { reason: "spam" }]);
+    const list = stubFetch(Response.json({ items: [], nextCursor: null }));
+    await listDevUsers({ q: "a b", role: "admin", status: "" }, "c1");
+    expect(list[0]!.url).toBe("/v1/dev/users?q=a+b&role=admin&cursor=c1");
+    const flag = stubFetch(Response.json({ key: "MAINTENANCE", on: true, fromEnv: false, isDefault: false }));
+    await setFlag("MAINTENANCE", true);
+    expect([flag[0]!.url, flag[0]!.init.method]).toEqual(["/v1/dev/flags/MAINTENANCE", "PUT"]);
   });
 });

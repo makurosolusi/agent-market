@@ -14,14 +14,14 @@ export interface FieldsProps {
 }
 
 /** One setting input, keyed by its env var name. Secrets are write-only: the saved value is never shown. */
-export function Field({ k, label, hint, type = "text", placeholder, v, set, view }: FieldsProps & { k: string; label: string; hint?: string; type?: string; placeholder?: string }) {
-  const pinned = view?.fromEnv.includes(k);
+export function Field({ k, label, hint, type = "text", placeholder, v, set, view, readOnly }: FieldsProps & { k: string; label: string; hint?: string; type?: string; placeholder?: string; readOnly?: boolean }) {
+  const pinned = view?.fromEnv.includes(k) || readOnly;
   const secretSet = view?.secrets[k];
   return (
     <label className="block text-sm font-medium">{label}
       <input name={k} type={type} value={v[k] ?? ""} disabled={pinned} onChange={(e) => set(k, e.target.value)} autoComplete={type === "password" ? "new-password" : "off"}
         placeholder={secretSet ? "Saved; leave empty to keep" : placeholder} className={input} />
-      {pinned && <span className="mt-1 block text-xs text-muted-foreground">Set by the {k} environment variable, which overrides this field.</span>}
+      {view?.fromEnv.includes(k) && <span className="mt-1 block text-xs text-muted-foreground">Set by the {k} environment variable, which overrides this field.</span>}
       {hint && <span className="mt-1 block text-xs font-normal text-muted-foreground">{hint}</span>}
     </label>
   );
@@ -80,6 +80,29 @@ export function GithubFields({ origin, ...p }: FieldsProps & { origin: string })
       <p className="text-sm text-muted-foreground">Create an OAuth app on GitHub with the callback URL <code className="break-all">{origin.replace(/\/+$/, "")}/auth/github/callback</code>.</p>
       <Field {...p} k="GITHUB_CLIENT_ID" label="Client ID" />
       <Field {...p} k="GITHUB_CLIENT_SECRET" label="Client secret" type="password" />
+    </div>
+  );
+}
+
+/** Settings keys of the sign-in section: only super admins change them (admins see them read-only). */
+export const SIGN_IN_KEYS = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "LOCAL_LOGIN"];
+
+/** Admin Settings › Sign-in: Google client id/secret with the redirect URI to register, and password sign-in on/off. */
+export function SignInFields({ origin, canEdit, ...p }: FieldsProps & { origin: string; canEdit: boolean }) {
+  const ro = !canEdit;
+  return (
+    <div className="space-y-3">
+      {ro && <p className="text-sm text-muted-foreground">Only super admins can change sign-in settings.</p>}
+      <p className="text-sm">Google redirect URI: <code className="break-all">{origin.replace(/\/+$/, "")}/auth/google/callback</code></p>
+      <Field {...p} k="GOOGLE_CLIENT_ID" label="Google client ID" readOnly={ro} />
+      <Field {...p} k="GOOGLE_CLIENT_SECRET" label="Google client secret" type="password" readOnly={ro} />
+      <label className="block text-sm font-medium">Password sign-in (break-glass)
+        <select name="LOCAL_LOGIN" value={p.v.LOCAL_LOGIN ?? ""} disabled={ro || p.view?.fromEnv.includes("LOCAL_LOGIN")} onChange={(e) => p.set("LOCAL_LOGIN", e.target.value)} className={input}>
+          <option value="">Default (on while local accounts exist)</option>
+          <option value="on">On</option>
+          <option value="off">Off</option>
+        </select>
+      </label>
     </div>
   );
 }

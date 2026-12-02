@@ -58,19 +58,24 @@ function buildApi() {
   }
   const app = createApp({
     db, signer, store, auth,
-    builder: loadBuilderConfig(cfg), builderLimiter, iconsDir: join(dataDir, "icons"),
+    builder: loadBuilderConfig(cfg), builderLimiter, iconsDir: join(dataDir, "icons"), env, onSettingsChange: () => rebuild(),
     info: { name: cfg.MARKET_NAME || "Agent Market", url: (cfg.PUBLIC_ORIGIN ?? `http://localhost:${env.PORT ?? DEFAULT_PORT}`).replace(/\/+$/, ""), minClientVersion: env.MARKET_MIN_CLIENT_VERSION ?? DEFAULT_MIN_CLIENT_VERSION },
   });
   return fetchHandler(app);
 }
 
 let api = buildApi();
+/** After settings change (wizard, admin Settings, /dev Flags): rebuild the API and the page routes from them. */
+function rebuild(): void {
+  api = buildApi();
+  server.reload({ routes: routes(), fetch: handle });
+}
 const setupToken = isSetUp(db, env) ? "" : randomId();
 type Srv = Parameters<typeof api>[1];
 const handle = async (req: Request, srv: Srv): Promise<Response> =>
   (await handleSetup(req, srv.requestIP(req)?.address ?? "unknown", {
     db, env, store, signer, setupToken, fetch: (u, i) => fetch(u, i), limiter: authLimiter, ipSalt, now: Date.now,
-    onChange: () => { api = buildApi(); server.reload({ routes: routes(), fetch: handle }); },
+    onChange: () => rebuild(),
   })) ?? api(req, srv);
 
 // Specific routes win over the "/*" web fallback (client-side routing of the web UI lives behind it).
