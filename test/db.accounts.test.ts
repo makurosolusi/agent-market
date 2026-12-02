@@ -138,10 +138,24 @@ test("listUsers searches, filters and pages", () => {
   expect(listUsers(db, { status: "banned" }).items.map((u) => u.handle)).toEqual(["pat"]);
   expect(listUsers(db, { status: "active" }).items.length).toBe(3);
   const p1 = listUsers(db, { limit: 2 });
-  expect(p1.items.length).toBe(2);
-  const p2 = listUsers(db, { limit: 2, cursor: p1.nextCursor });
-  expect(p2.items.length).toBe(2);
-  expect(p2.nextCursor).toBeNull();
+  expect([p1.items.length, p1.total]).toEqual([2, 4]);
+  const p2 = listUsers(db, { limit: 2, page: 2 });
+  expect(p2.items.map((u) => u.id)).not.toContain(p1.items[0]!.id);
+  expect(listUsers(db, { limit: 2, page: 3 }).items).toEqual([]);
+});
+
+test("listUsers sorts, counts bots and returns facet counts that ignore their own filter", () => {
+  const { db, root, pat } = team();
+  banUser(db, actor(root), pat.id, "x");
+  const handles = (o: Parameters<typeof listUsers>[1]) => listUsers(db, o).items.map((u) => u.handle);
+  expect(handles({ sort: "handle" })).toEqual([...handles({ sort: "handle" })].sort());
+  expect(handles({ sort: "-handle" })).toEqual(handles({ sort: "handle" }).reverse());
+  const banned = listUsers(db, { status: "banned" });
+  expect(banned.total).toBe(1);
+  // the status facet still counts every status; the role facet only counts banned users
+  expect(banned.facets.status).toEqual({ active: 2, banned: 1, deactivated: 0 });
+  expect(Object.values(banned.facets.role).reduce((a, b) => a + b)).toBe(1);
+  expect(listUsers(db).items.every((u) => u.bots === 0)).toBe(true);
 });
 
 test("expired sessions are pruned and sessions of one user can be dropped", () => {

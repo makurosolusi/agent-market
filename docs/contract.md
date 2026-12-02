@@ -84,12 +84,13 @@ Super admin routes (`super_admin` only; admins and users get 403). Every change 
 
 | Request | Notes |
 |---|---|
-| `GET /v1/dev/users?q=&role=&status=&cursor=&limit=` | Search handle, name or email; filter by `role` (`user`, `admin`, `super_admin`) and `status` (`active`, `banned`, `deactivated`); 50 per page |
+| `GET /v1/dev/users?q=&role=&status=&sort=&page=&limit=` | Search handle, name or email; filter by `role` (`user`, `admin`, `super_admin`) and `status` (`active`, `banned`, `deactivated`); `sort` `-joined` (default), `joined`, `handle`, `-handle`, `-last`, `last`, `-bots`, `bots`; pages of `limit` (default 50, max 50). Answers `{items, total, facets: {role, status}, activeSuperAdmins}`; each item has `bots`. Facet counts apply the search and the other facet's filter |
+| `GET /v1/dev/users/{id}` | `{user, sessions, bots: [{id, title, status}], activeSuperAdmins}` for the detail sheet |
 | `POST /v1/dev/users/{id}/{action}` | `ban` `{reason}` (sessions and tokens revoked, agents unlisted, posts hidden), `unban`, `deactivate`, `reactivate`, `delete` (anonymised) with optional `{reason}`; `role` `{role}`; `signout`. 409 `last_super_admin` when it would remove the only active super admin |
-| `GET /v1/dev/users/{id}/audit` | That user's `moderation_log` rows, newest first, paginated |
-| `GET /v1/dev/team` · `POST /v1/dev/team` `{email, role}` · `DELETE /v1/dev/team/{email}` | Pending role invites; add an `admin`/`super_admin` (`{how: "promoted"\|"invited"}`); withdraw an invite |
-| `GET /v1/dev/flags` · `PUT /v1/dev/flags/{key}` `{on}` | `MAINTENANCE`, `GITHUB_LOGIN`, `LOCAL_LOGIN` as `{key, on, fromEnv, isDefault}`; an env-pinned flag answers 409 `pinned_by_env` |
-| `GET /v1/dev/system` · `POST /v1/dev/system/backup` · `POST /v1/dev/system/prune-sessions` | Version, Bun, uptime, DB size, migrations, signing key ids, settings source per key (never values); `VACUUM INTO` backup; prune expired sessions |
+| `GET /v1/dev/users/{id}/audit` | That user's `moderation_log` rows (with `actorHandle`), newest first, paginated |
+| `GET /v1/dev/team` · `POST /v1/dev/team` `{email, role}` · `DELETE /v1/dev/team/{email}` | `{items: invites (with invitedByHandle), members: admins and super admins}`; add an `admin`/`super_admin` (`{how: "promoted"\|"invited"}`); withdraw an invite |
+| `GET /v1/dev/flags` · `PUT /v1/dev/flags/{key}` `{on, note?}` | `MAINTENANCE`, `GITHUB_LOGIN`, `LOCAL_LOGIN` as `{key, on, fromEnv, isDefault}`; an env-pinned flag answers 409 `pinned_by_env`; `note` is stored in the audit row |
+| `GET /v1/dev/system` · `POST /v1/dev/system/backup` · `POST /v1/dev/system/prune-sessions` | Version, Bun, uptime, DB size, migrations, backups (count and newest file), signing key ids, settings source per key (never values); `VACUUM INTO` backup; prune expired sessions |
 | `GET /v1/dev/logs?after=&level=&kind=&q=` | In-memory ring of the last 2,000 console lines and 5xx request errors (method, path, user id); emails and secrets masked |
 
 While `MAINTENANCE` is on, every API write except a super admin's answers 503 `maintenance`; reads, downloads and sign-in keep working.

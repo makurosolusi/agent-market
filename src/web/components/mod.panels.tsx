@@ -3,8 +3,10 @@ import type { LogItem, QueueItem, ReportItem } from "@/lib/account.client.ts";
 import { shortDate } from "@/lib/format.ts";
 import { EmptyState } from "@/components/state.views.tsx";
 import { agentHref } from "@/lib/path.route.ts";
+import { Icons } from "@/lib/icons.ts";
 
-const BTN = "min-h-11 rounded-md border px-4 text-sm font-medium";
+const BTN = "inline-flex min-h-11 items-center gap-1.5 rounded-md border px-4 text-sm font-medium hover:bg-surface-hover";
+const I = "size-4";
 const LIST = "divide-y rounded-xl border bg-card";
 
 /** Pending review queue: approve, or reject with a required reason. Findings come from the publish scan. */
@@ -27,10 +29,10 @@ export function QueuePanel({ items, onApprove, onReject }: { items: QueueItem[];
               <label className="block font-medium">Reason (shown to the author)
                 <input value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} required className="mt-1 block min-h-11 w-full rounded-md border border-input bg-background px-3" />
               </label>
-              <div className="flex gap-2"><button type="submit" className={BTN}>Confirm reject</button><button type="button" className="min-h-11 px-4" onClick={() => setRejecting(null)}>Cancel</button></div>
+              <div className="flex gap-2"><button type="submit" className={BTN}><Icons.close aria-hidden className={I} />Confirm reject</button><button type="button" className="min-h-11 px-4" onClick={() => setRejecting(null)}>Cancel</button></div>
             </form>
           ) : (
-            <div className="flex gap-2"><button type="button" className={BTN} onClick={() => onApprove(q.id)}>Approve</button><button type="button" className={BTN} onClick={() => setRejecting(q.id)}>Reject</button></div>
+            <div className="flex gap-2"><button type="button" className={BTN} onClick={() => onApprove(q.id)}><Icons.published aria-hidden className={I} />Approve</button><button type="button" className={BTN} onClick={() => setRejecting(q.id)}><Icons.close aria-hidden className={I} />Reject</button></div>
           )}
         </li>
       ))}
@@ -48,8 +50,8 @@ export function ReportsPanel({ items, onResolve }: { items: ReportItem[]; onReso
           <p className="font-medium break-words">{r.targetKind}: {r.target ?? "(removed)"}<span className="ml-2 font-normal text-muted-foreground">{r.reason} · {shortDate(r.createdAt)}</span></p>
           {r.note && <p className="whitespace-pre-wrap break-words">{r.note}</p>}
           <div className="flex gap-2">
-            <button type="button" className={BTN} onClick={() => onResolve(r.id, "actioned")}>Mark actioned</button>
-            <button type="button" className={BTN} onClick={() => onResolve(r.id, "dismissed")}>Dismiss</button>
+            <button type="button" className={BTN} onClick={() => onResolve(r.id, "actioned")}><Icons.published aria-hidden className={I} />Mark actioned</button>
+            <button type="button" className={BTN} onClick={() => onResolve(r.id, "dismissed")}><Icons.hide aria-hidden className={I} />Dismiss</button>
           </div>
         </li>
       ))}
