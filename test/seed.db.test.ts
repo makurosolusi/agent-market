@@ -5,7 +5,7 @@ import { seedTree } from "../src/signing/db.seed.ts";
 import { verifyManifestSignature } from "../src/contract/contract.signature.ts";
 import { startMarket } from "./api.fixture.ts";
 import { join } from "node:path";
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 
 const PACKAGES = join(import.meta.dir, "..", "fixtures", "packages");
@@ -31,5 +31,21 @@ describe("seed into the database", () => {
     } finally {
       m.stop();
     }
+  });
+});
+
+describe("scripts/seed.ts without env", () => {
+  test("signs with <db dir>/signing-key.json (created 0600) and the server's key is reused on the next run", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "seed-noenv-"));
+    const db = join(dir, "data", "market.db");
+    const run = () => Bun.spawnSync(["bun", join(import.meta.dir, "..", "scripts", "seed.ts"), PACKAGES, "--db", db], { env: { PATH: Bun.env.PATH }, cwd: dir });
+    const first = run();
+    expect(first.exitCode).toBe(0);
+    expect(first.stdout.toString()).toContain(`into ${db}`);
+    const keyPath = join(dir, "data", "signing-key.json");
+    expect(statSync(keyPath).mode & 0o777).toBe(0o600);
+    const before = await Bun.file(keyPath).text();
+    expect(run().exitCode).toBe(0);
+    expect(await Bun.file(keyPath).text()).toBe(before);
   });
 });
