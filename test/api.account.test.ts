@@ -72,7 +72,7 @@ test("deleting a user without agents frees the handle", async () => {
 test("migration 2 keeps existing reviews and comments and is safe to re-run", () => {
   const db = new Database(":memory:");
   db.run("PRAGMA foreign_keys = ON");
-  db.run(MIGRATIONS[0]!);
+  db.run(MIGRATIONS[0] as string);
   db.run("PRAGMA user_version = 1");
   db.run("INSERT INTO users (id, github_id, handle, created_at) VALUES (1, 1, 'a', 'x')");
   db.run("INSERT INTO agents (id, author_id, slug, title, summary, category, license, created_at, updated_at) VALUES (1, 1, 's', 't', 's', 'c', 'MIT', 'x', 'x')");

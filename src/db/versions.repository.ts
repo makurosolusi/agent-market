@@ -109,6 +109,8 @@ export function publishVersion(db: Database, v: NewVersion): PublishResult {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(v.agentId, v.version, v.body, v.sha256, v.size, JSON.stringify(v.tools), JSON.stringify(v.requires ?? {}), v.changelog ?? "", json(v.scanResult), json(v.lintResult), v.qualityScore ?? null, v.signature, v.keyId, v.createdAt);
     const versionId = Number(res.lastInsertRowid);
+    // the handle is part of the public author/slug id, so it freezes at the first published version
+    db.query("UPDATE users SET handle_locked_at = COALESCE(handle_locked_at, ?) WHERE id = ?").run(v.createdAt, agent.authorId);
 
     if (reasons.length) {
       enqueueReview(db, v.agentId, versionId, reasons.join(","));

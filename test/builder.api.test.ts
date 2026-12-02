@@ -32,7 +32,7 @@ beforeEach(() => {
   const db = freshDb();
   const mem = memoryStore();
   const u = user(db, "alice");
-  mem.store.upsertUser({ githubId: u.githubId, handle: "alice", displayName: "alice", avatarUrl: null });
+  mem.store.upsertUser({ githubId: u.githubId!, handle: "alice", displayName: "alice", avatarUrl: null });
   token = issueToken(mem.store, u.id, "t", ["publish"], 1).token;
   d = { db, cfg: { origin: ORIGIN, githubClientId: "", githubClientSecret: "", sessionTtlMs: 1 }, store: mem.store, builder: env(), fetch: stub(), now: () => Date.UTC(2026, 6, 1, 12) };
 });

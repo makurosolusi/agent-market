@@ -5,7 +5,7 @@ import { freshDb } from "./db.fixture.ts";
 
 test("migrations are idempotent and record user_version", () => {
   const db = freshDb();
-  db.run(MIGRATIONS[0]!); // re-running a shipped entry must not fail
+  db.run(MIGRATIONS[0] as string); // re-running a shipped entry must not fail
   expect((db.query("PRAGMA user_version").get() as { user_version: number }).user_version).toBe(MIGRATIONS.length);
 });
 

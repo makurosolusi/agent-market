@@ -1,5 +1,6 @@
 /** Moderator routes under /v1/admin (queue + moderation log). Handler module: returns null for paths it does not own. */
 import { csrfBlocked, requireAuth } from "../auth/auth.guard.ts";
+import { isAdmin } from "../auth/roles.ts";
 import type { Database } from "bun:sqlite";
 import { approveQueueItem, CursorError, listModerationLog, listOpenReports, listPendingDetailed, rejectQueueItem, resolveReport } from "../db/index.ts";
 import { fail, readBody, type PublishDeps } from "./publish.http.ts";
@@ -25,7 +26,7 @@ export async function handleAdmin(req: Request, d: PublishDeps): Promise<Respons
   if (csrf) return csrf;
   const p = requireAuth(req, d.store, d.now());
   if (p instanceof Response) return p;
-  if (p.user.role !== "moderator" && p.user.role !== "admin") return fail(403, "forbidden", "Moderator role required");
+  if (!isAdmin(p.user)) return fail(403, "forbidden", "Moderator role required");
 
   if (isRead) {
     const u = new URL(req.url).searchParams;

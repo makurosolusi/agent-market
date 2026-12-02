@@ -17,7 +17,7 @@ async function boot(limits?: ReturnType<typeof writeLimits>) {
   tok = {};
   for (const h of ["rita", "sam", "mod"]) tok[h] = issueToken(m.store, user(m.db, h).id, "t", ["publish"], Date.now()).token;
   tok.acme = issueToken(m.store, getUserByHandle(m.db, "acme")!.id, "t", ["publish"], Date.now()).token;
-  setRole(m.db, getUserByHandle(m.db, "mod")!.id, "moderator");
+  setRole(m.db, getUserByHandle(m.db, "mod")!.id, "admin");
 }
 beforeEach(() => boot());
 afterEach(() => m.stop());

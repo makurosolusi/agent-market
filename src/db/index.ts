@@ -11,3 +11,4 @@ export * from "./comments.repository.ts";
 export * from "./reports.repository.ts";
 export * from "./moderation.repository.ts";
 export * from "./auth.repository.ts";
+export * from "./accounts.admin.repository.ts";

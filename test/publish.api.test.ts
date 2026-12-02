@@ -30,11 +30,11 @@ beforeEach(() => {
   const ids: Record<string, number> = {};
   for (const handle of ["alice", "bob", "mia"]) {
     const u = user(db, handle);
-    expect(mem.store.upsertUser({ githubId: u.githubId, handle, displayName: handle, avatarUrl: null }).id).toBe(u.id);
+    expect(mem.store.upsertUser({ githubId: u.githubId!, handle, displayName: handle, avatarUrl: null }).id).toBe(u.id);
     ids[handle] = u.id;
   }
   for (const handle of Object.keys(ids)) tok[handle] = issueToken(mem.store, ids[handle]!, "t", ["publish"], 1).token;
-  mem.users.get(3)!.role = "moderator";
+  mem.users.get(3)!.role = "admin";
 });
 
 const call = async (handler: typeof handlePublish, method: string, path: string, who: string, body?: unknown): Promise<Response> =>

@@ -1,5 +1,6 @@
 /** Authenticated social writes: reviews, comments, reports and moderator hide/unhide (plan 5.2). */
 import { csrfBlocked, requireAuth, type Principal } from "../auth/auth.guard.ts";
+import { isAdmin } from "../auth/roles.ts";
 import { addComment, editComment, getAgent, getAgentById, getUserByHandle, logModeration, REPORT_REASONS, createReport, setCommentHidden, setReviewHidden, upsertReview, type TargetKind } from "../db/index.ts";
 import { findAgent } from "../api/agents.api.ts";
 import { isHandle, isSlug, isVersion } from "../api/api.params.ts";
@@ -82,7 +83,7 @@ function editOwn(d: SocialDeps, p: Principal, id: number, b: Record<string, unkn
 
 /** Moderator hide/unhide of a comment or review; logged. Not rate-limited (moderators are trusted, and it is not user content). */
 async function moderate(req: Request, d: SocialDeps, p: Principal, what: "comments" | "reviews", id: number, hide: boolean): Promise<Response> {
-  if (p.user.role !== "moderator" && p.user.role !== "admin") return fail(403, "forbidden", "Moderator role required");
+  if (!isAdmin(p.user)) return fail(403, "forbidden", "Moderator role required");
   const table = what === "comments" ? "comments" : "reviews";
   if (!d.db.query(`SELECT 1 FROM ${table} WHERE id = ?`).get(id)) return fail(404, "not_found", `${what.slice(0, -1)} not found`);
   const b = await readBody(req);
