@@ -10,3 +10,4 @@ export * from "./reviews.repository.ts";
 export * from "./comments.repository.ts";
 export * from "./reports.repository.ts";
 export * from "./moderation.repository.ts";
+export * from "./auth.repository.ts";
