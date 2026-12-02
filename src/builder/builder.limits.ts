@@ -53,13 +53,13 @@ export const costUsd = (c: BuilderConfig, inTok: number, outTok: number): number
 
 export type Reservation = { ok: true } | { ok: false; reason: "user" | "global" };
 
-/** Atomically checks both caps and counts the draft up front, so concurrent calls cannot overshoot the per-user cap. */
-export function reserveDraft(db: Database, c: BuilderConfig, userId: number, day: string): Reservation {
+/** Atomically checks both caps (`userCap` overrides the per-user draft cap, e.g. the assistant's message cap) and counts the draft up front, so concurrent calls cannot overshoot the per-user cap. */
+export function reserveDraft(db: Database, c: BuilderConfig, userId: number, day: string, userCap = c.userDailyDrafts): Reservation {
   return db.transaction((): Reservation => {
     const global = db.query("SELECT COALESCE(SUM(usd), 0) AS usd FROM builder_usage WHERE day = ?").get(day) as { usd: number };
     if (global.usd >= c.dailyUsdCap) return { ok: false, reason: "global" };
     const mine = db.query("SELECT drafts FROM builder_usage WHERE user_id = ? AND day = ?").get(userId, day) as { drafts: number } | null;
-    if ((mine?.drafts ?? 0) >= c.userDailyDrafts) return { ok: false, reason: "user" };
+    if ((mine?.drafts ?? 0) >= userCap) return { ok: false, reason: "user" };
     db.query(
       "INSERT INTO builder_usage (user_id, day, drafts) VALUES (?, ?, 1) ON CONFLICT (user_id, day) DO UPDATE SET drafts = drafts + 1",
     ).run(userId, day);
@@ -77,3 +77,7 @@ export function recordUsage(db: Database, userId: number, day: string, inTok: nu
   db.query("UPDATE builder_usage SET input_tokens = input_tokens + ?, output_tokens = output_tokens + ?, usd = usd + ? WHERE user_id = ? AND day = ?")
     .run(inTok, outTok, usd, userId, day);
 }
+
+/** Drafts and assistant messages the user has used on `day` (they share one counter). */
+export const usedOn = (db: Database, userId: number, day: string): number =>
+  (db.query("SELECT drafts FROM builder_usage WHERE user_id = ? AND day = ?").get(userId, day) as { drafts: number } | null)?.drafts ?? 0;

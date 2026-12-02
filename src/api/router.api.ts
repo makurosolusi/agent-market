@@ -6,6 +6,7 @@ import type { AuthStore } from "../auth/auth.store.ts";
 import type { Signer } from "../signing/key.store.ts";
 import { writeLimits, type WriteLimits } from "../auth/write.limit.ts";
 import type { RateLimiter } from "../auth/rate.limit.ts";
+import { handleAssistant } from "../builder/assistant.api.ts";
 import { handleBuilder } from "../builder/builder.api.ts";
 import type { BuilderConfig } from "../builder/builder.limits.ts";
 import type { FetchLike } from "../builder/builder.service.ts";
@@ -89,7 +90,7 @@ export function createApp(d: AppDeps) {
       const bd = { db: d.db, cfg: pd.cfg, store: d.store, builder: d.builder ?? null, fetch: d.builderFetch ?? ((u: string, i: RequestInit) => fetch(u, i)), limiter: d.builderLimiter, now };
       const staff = await handleStaffApi(req, { db: d.db, cfg: pd.cfg, store: d.store, now, signer: d.signer, env, onChange: d.onSettingsChange });
       if (staff) return staff;
-      const res = (await handlePublish(req, pd)) ?? (await handleLifecycle(req, pd)) ?? (await handleAdmin(req, pd)) ?? (await handleSocial(req, pd)) ?? (await handleBuilder(req, bd))
+      const res = (await handlePublish(req, pd)) ?? (await handleLifecycle(req, pd)) ?? (await handleAdmin(req, pd)) ?? (await handleSocial(req, pd)) ?? (await handleBuilder(req, bd)) ?? (await handleAssistant(req, bd))
         ?? (d.iconsDir ? await handleIcons(req, { cfg: pd.cfg, store: d.store, dir: d.iconsDir, now }) : null);
       if (res) return res;
     }

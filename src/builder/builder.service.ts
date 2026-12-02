@@ -2,6 +2,7 @@
 import { DEFAULT_BOT, botRef } from "../icons/icon.curated.ts";
 import { KNOWN_TOOLS, NAME_MAX, lintAgent, type LintResult } from "../publish/agent.lint.ts";
 import { scanAgent, type ScanResult } from "../publish/agent.scan.ts";
+import { refusal } from "../publish/publish.service.ts";
 import { CATEGORIES } from "../web/lib/categories.ts";
 import { costUsd, type BuilderConfig } from "./builder.limits.ts";
 import { DRAFT_SCHEMA, DRAFT_TOOL, SYSTEM_PROMPT, userTurn } from "./builder.prompt.ts";
@@ -40,7 +41,7 @@ export class ModelError extends Error {
 const REASON_MAX = 200;
 
 /** The provider's error text from a failed response ("error.message"), with the API key scrubbed and length capped. */
-async function providerReason(res: Response, key: string): Promise<string> {
+export async function providerReason(res: Response, key: string): Promise<string> {
   const j = (await res.json().catch(() => null)) as { error?: { message?: unknown } } | null;
   const m = typeof j?.error?.message === "string" ? j.error.message : "";
   return (key ? m.split(key).join("***") : m).slice(0, REASON_MAX).replace(/[.\s]+$/, "");
@@ -73,6 +74,10 @@ export function normaliseDraft(raw: Record<string, unknown>): Draft {
 export function buildAgentMd(name: string, description: string, tools: string[], prompt: string): string {
   return `---\nname: ${name}\ndescription: ${JSON.stringify(description)}\ntools: ${tools.join(", ")}\n---\n${prompt}\n`;
 }
+
+/** Lint + scan result in the shape the API and the chat events send (`ok` = nothing blocks a publish). */
+export const reportOf = (lint: LintResult, scan: ScanResult) =>
+  ({ ok: !refusal(lint, scan), issues: lint.issues, scan, reviewReasons: lint.reviewReasons, quality: lint.quality });
 
 /** Calls the model once and lints + scans the result. Throws ModelError when the API fails or returns no usable draft. */
 export async function generateDraft(c: BuilderConfig, doFetch: FetchLike, goal: string, hints?: string): Promise<DraftResult> {

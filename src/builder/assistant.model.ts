@@ -1,0 +1,96 @@
+/** One model call for the assistant: streams text deltas to `onText`, falls back to a plain JSON answer when the proxy does not stream. */
+import type { BuilderConfig } from "./builder.limits.ts";
+import { modelHeaders, ModelError, providerReason, type FetchLike } from "./builder.service.ts";
+import type { Block, Msg } from "./assistant.history.ts";
+
+export interface ModelAnswer {
+  content: Block[];
+  stopReason: string;
+  inputTokens: number;
+  outputTokens: number;
+}
+export interface ModelRequest { system: string; tools: readonly unknown[]; messages: Msg[] }
+
+type Json = Record<string, any>;
+const scrub = (c: Pick<BuilderConfig, "apiKey">, s: string): string => (c.apiKey ? s.split(c.apiKey).join("***") : s);
+
+function fromJson(j: Json): ModelAnswer {
+  const content = (Array.isArray(j.content) ? j.content : []) as Json[];
+  const blocks = content.flatMap((b): Block[] =>
+    b.type === "text" && typeof b.text === "string" ? [{ type: "text", text: b.text }]
+    : b.type === "tool_use" ? [{ type: "tool_use", id: String(b.id), name: String(b.name), input: b.input && typeof b.input === "object" ? b.input : {} }] : []);
+  return { content: blocks, stopReason: String(j.stop_reason ?? ""), inputTokens: j.usage?.input_tokens ?? 0, outputTokens: j.usage?.output_tokens ?? 0 };
+}
+
+/** Assembles Anthropic SSE events (`data: {...}` lines) into one answer. */
+async function fromStream(body: ReadableStream<Uint8Array>, onText: (d: string) => void): Promise<ModelAnswer> {
+  const blocks: (Block | undefined)[] = [];
+  const partial: string[] = [];
+  const ans: ModelAnswer = { content: [], stopReason: "", inputTokens: 0, outputTokens: 0 };
+  const handle = (e: Json) => {
+    if (e.type === "message_start") ans.inputTokens = e.message?.usage?.input_tokens ?? 0;
+    else if (e.type === "content_block_start") {
+      const b = e.content_block ?? {};
+      blocks[e.index] = b.type === "tool_use" ? { type: "tool_use", id: String(b.id), name: String(b.name), input: {} } : { type: "text", text: "" };
+      partial[e.index] = "";
+    } else if (e.type === "content_block_delta") {
+      const blk = blocks[e.index];
+      if (e.delta?.type === "text_delta" && blk?.type === "text") { blk.text += e.delta.text; onText(e.delta.text); }
+      else if (e.delta?.type === "input_json_delta") partial[e.index] += e.delta.partial_json ?? "";
+    } else if (e.type === "content_block_stop") {
+      const blk = blocks[e.index];
+      if (blk?.type === "tool_use" && partial[e.index]) {
+        try { blk.input = JSON.parse(partial[e.index]!); } catch { blk.input = {}; } // cut-off JSON: the tool sees no fields and reports nothing changed
+      }
+    } else if (e.type === "message_delta") {
+      ans.stopReason = e.delta?.stop_reason ?? ans.stopReason;
+      ans.outputTokens = e.usage?.output_tokens ?? ans.outputTokens;
+    } else if (e.type === "error") throw new ModelError(`model stream error: ${e.error?.type ?? "unknown"}`, "The AI provider stopped the answer; try again");
+  };
+  const reader = body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += dec.decode(value, { stream: true });
+    for (let i = buf.indexOf("\n\n"); i >= 0; i = buf.indexOf("\n\n")) {
+      const data = buf.slice(0, i).split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim()).join("");
+      buf = buf.slice(i + 2);
+      if (!data || data === "[DONE]") continue;
+      let ev: Json;
+      try { ev = JSON.parse(data); } catch { throw new ModelError("model stream sent invalid JSON", "The AI provider sent a broken answer; try again"); }
+      handle(ev);
+    }
+  }
+  ans.content = blocks.filter((b): b is Block => !!b);
+  return ans;
+}
+
+/** tool_choice stays "auto": the owner's proxy rejects forced tools for these models (see builder.service.ts generateDraft). */
+export async function callModel(c: BuilderConfig, doFetch: FetchLike, req: ModelRequest, signal: AbortSignal, onText: (d: string) => void): Promise<ModelAnswer> {
+  const init: RequestInit = {
+    method: "POST", headers: modelHeaders(c), signal,
+    body: JSON.stringify({ model: c.model, max_tokens: c.maxOutputTokens, system: req.system, tools: req.tools, tool_choice: { type: "auto" }, messages: req.messages, stream: true }),
+  };
+  let res: Response;
+  try {
+    // One retry: proxies sometimes drop an idle keep-alive socket.
+    res = await doFetch(c.apiUrl, init).catch((e) => { if (signal.aborted) throw e; return doFetch(c.apiUrl, init); });
+  } catch (cause) {
+    if (signal.aborted) throw cause;
+    throw new ModelError(scrub(c, `model request failed: ${(cause as Error).message}`), "The AI provider could not be reached; try again in a moment");
+  }
+  if (!res.ok) {
+    const why = await providerReason(res, c.apiKey);
+    throw new ModelError(`model API answered ${res.status}${why ? `: ${why}` : ""}`, `The AI provider rejected the request (${res.status})${why ? `: ${why}` : ""}`);
+  }
+  let ans: ModelAnswer;
+  if (res.headers.get("content-type")?.includes("text/event-stream") && res.body) ans = await fromStream(res.body, onText);
+  else {
+    ans = fromJson((await res.json()) as Json);
+    for (const b of ans.content) if (b.type === "text") onText(b.text);
+  }
+  if (ans.stopReason === "max_tokens") throw new ModelError("model output hit max_tokens", `The answer was cut off at ${c.maxOutputTokens} output tokens`);
+  return ans;
+}
