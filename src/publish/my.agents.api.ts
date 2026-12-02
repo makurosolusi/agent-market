@@ -9,7 +9,7 @@ const MAX_AGENTS = 50;
 
 export interface MyAgentsDeps { db: Database; cfg: AuthConfig; store: AuthStore; now: () => number }
 
-interface AgentRow { id: number; slug: string; title: string; status: string; latestVersion: string | null }
+interface AgentRow { id: number; slug: string; title: string; status: string; latestVersion: string | null; archivedAt: string | null; downloads: number; updatedAt: string }
 interface VersionRow { agentId: number; version: string; createdAt: string; yankedAt: string | null; yankReason: string | null; review: string | null }
 
 export function handleMyAgents(req: Request, d: MyAgentsDeps): Response | null {
@@ -20,7 +20,7 @@ export function handleMyAgents(req: Request, d: MyAgentsDeps): Response | null {
   const p = requireAuth(req, d.store, d.now());
   if (p instanceof Response) return p;
   const agents = d.db.query(
-    `SELECT id, slug, title, status, latest_version AS latestVersion FROM agents WHERE author_id = ? AND status != 'removed' ORDER BY updated_at DESC, id DESC LIMIT ?`,
+    `SELECT id, slug, title, status, latest_version AS latestVersion, (SELECT archived_at FROM agent_lifecycle l WHERE l.agent_id = agents.id) AS archivedAt, downloads_total AS downloads, updated_at AS updatedAt FROM agents WHERE author_id = ? AND status != 'removed' ORDER BY updated_at DESC, id DESC LIMIT ?`,
   ).all(p.user.id, MAX_AGENTS) as AgentRow[];
   // One query for all versions; `review` is the queue state ("pending" = hidden until a moderator approves).
   const versions = agents.length ? d.db.query(
@@ -30,7 +30,7 @@ export function handleMyAgents(req: Request, d: MyAgentsDeps): Response | null {
   ).all(...agents.map((a) => a.id)) as VersionRow[] : [];
   return Response.json({
     items: agents.map((a) => ({
-      id: `${p.user.handle}/${a.slug}`, title: a.title, status: a.status, latestVersion: a.latestVersion,
+      id: `${p.user.handle}/${a.slug}`, title: a.title, status: a.status, latestVersion: a.latestVersion, archivedAt: a.archivedAt, downloads: a.downloads, updatedAt: a.updatedAt,
       versions: versions.filter((v) => v.agentId === a.id).map((v) => ({ version: v.version, createdAt: v.createdAt, yanked: v.yankedAt ? { at: v.yankedAt, reason: v.yankReason ?? "" } : null, review: v.review })),
     })),
   });

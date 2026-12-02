@@ -16,7 +16,7 @@ export const FEATURED_MAX = 24;
 export function listFeatured(db: Database) {
   const ids = db.query("SELECT agent_id AS id FROM featured ORDER BY rank LIMIT ?").all(FEATURED_MAX) as { id: number }[];
   // ponytail: one lookup per row, bounded by FEATURED_MAX; join in the repository if the shelf grows
-  return ids.map((r) => getAgentById(db, r.id)).filter((a) => a?.status === "listed" && a.latestVersion).map((a) => toSummary(a!));
+  return ids.map((r) => getAgentById(db, r.id)).filter((a) => a?.status === "listed" && !a.archivedAt && a.latestVersion).map((a) => toSummary(a!));
 }
 
 export async function handleFeatured(req: Request, d: StaffDeps): Promise<Response | null> {
@@ -34,7 +34,7 @@ export async function handleFeatured(req: Request, d: StaffDeps): Promise<Respon
   for (const id of new Set(b.ids as string[])) {
     const [author = "", slug = ""] = id.split("/");
     const a = getAgent(d.db, author, slug);
-    if (!a || a.status !== "listed") return fail(404, "not_found", `No listed agent ${id}`, { field: "ids" });
+    if (!a || a.status !== "listed" || a.archivedAt) return fail(404, "not_found", `No listed agent ${id}`, { field: "ids" });
     agents.push(a);
   }
   d.db.transaction(() => {

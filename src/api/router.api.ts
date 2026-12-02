@@ -12,6 +12,7 @@ import type { FetchLike } from "../builder/builder.service.ts";
 import { handleIcons } from "../icons/icons.api.ts";
 import { CursorError } from "../db/index.ts";
 import { handleAdmin } from "../publish/admin.api.ts";
+import { handleLifecycle } from "../publish/lifecycle.api.ts";
 import { handleMyAgents } from "../publish/my.agents.api.ts";
 import { handlePublish } from "../publish/publish.api.ts";
 import { authorApi, feedbackApi, isFeedbackKind } from "../social/feedback.read.api.ts";
@@ -21,7 +22,7 @@ import { apiError, badParam, CACHE, jsonEtag, notFound } from "./api.errors.ts";
 import { indexApi } from "./index.api.ts";
 import { handleMe, handleMyHires } from "./me.api.ts";
 import { authenticate } from "../auth/auth.guard.ts";
-import { isSuperAdmin } from "../auth/roles.ts";
+import { isAdmin, isSuperAdmin } from "../auth/roles.ts";
 import { listCategories } from "../admin/categories.api.ts";
 import { listFeatured } from "../admin/featured.api.ts";
 import { flagOn } from "../dev/flags.api.ts";
@@ -87,7 +88,7 @@ export function createApp(d: AppDeps) {
       const bd = { db: d.db, cfg: pd.cfg, store: d.store, builder: d.builder ?? null, fetch: d.builderFetch ?? ((u: string, i: RequestInit) => fetch(u, i)), limiter: d.builderLimiter, now };
       const staff = await handleStaffApi(req, { db: d.db, cfg: pd.cfg, store: d.store, now, signer: d.signer, env, onChange: d.onSettingsChange });
       if (staff) return staff;
-      const res = (await handlePublish(req, pd)) ?? (await handleAdmin(req, pd)) ?? (await handleSocial(req, pd)) ?? (await handleBuilder(req, bd))
+      const res = (await handlePublish(req, pd)) ?? (await handleLifecycle(req, pd)) ?? (await handleAdmin(req, pd)) ?? (await handleSocial(req, pd)) ?? (await handleBuilder(req, bd))
         ?? (d.iconsDir ? await handleIcons(req, { cfg: pd.cfg, store: d.store, dir: d.iconsDir, now }) : null);
       if (res) return res;
     }
@@ -104,7 +105,10 @@ export function createApp(d: AppDeps) {
       if (seg.length === 1) return listAgentsApi(req, d.db);
       const [, author, slug, kind, version, file] = seg as [string, string, string, string?, string?, string?];
       if (seg.length === 4 && isFeedbackKind(kind)) return feedbackApi(req, d.db, author, slug, kind);
-      if (seg.length === 3) return agentDetailApi(req, d.db, author, slug);
+      if (seg.length === 3) {
+        const who = authenticate(req, d.store, now())?.user;
+        return agentDetailApi(req, d.db, author, slug, (a) => !!who && (who.id === a.authorId || isAdmin(who)));
+      }
       if (kind === "versions" && version) {
         if (seg.length === 5) return manifestApi(req, d.db, author, slug, version);
         if (seg.length === 6 && file === "file") return fileApi(req, d.db, d.store, now(), author, slug, version);

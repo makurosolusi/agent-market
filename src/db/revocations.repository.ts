@@ -37,7 +37,7 @@ export function getIndex(db: Database, since?: string | null): IndexSnapshot {
   const changed = db.query(
     `SELECT u.handle || '/' || a.slug AS id, a.latest_version AS latestVersion, a.updated_at AS updatedAt
      FROM agents a JOIN users u ON u.id = a.author_id
-     WHERE a.status = 'listed' AND a.latest_version IS NOT NULL AND a.change_seq > ? ORDER BY a.change_seq`,
+     WHERE a.status = 'listed' AND NOT EXISTS (SELECT 1 FROM agent_lifecycle l WHERE l.agent_id = a.id AND l.archived_at IS NOT NULL) AND a.latest_version IS NOT NULL AND a.change_seq > ? ORDER BY a.change_seq`,
   ).all(s) as IndexSnapshot["changed"];
   const revoked = db.query(
     `SELECT u.handle || '/' || a.slug AS id, r.version, r.reason, r.at
