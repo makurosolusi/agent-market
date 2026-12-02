@@ -14,10 +14,10 @@ export const REPORT_REASONS = [
 ] as const;
 
 /** Calls the market with the session cookie; 204 resolves to null, errors become MarketError with the API's code and message. */
-export async function sendJson<T>(method: string, path: string, body?: unknown): Promise<T | null> {
+export async function sendJson<T>(method: string, path: string, body?: unknown, headers: Record<string, string> = {}): Promise<T | null> {
   let res: Response;
   try {
-    res = await fetch(path, { method, headers: { accept: "application/json", ...(body === undefined ? {} : { "content-type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body) });
+    res = await fetch(path, { method, headers: { ...headers, accept: "application/json", ...(body === undefined ? {} : { "content-type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body) });
   } catch (cause) {
     throw new MarketError(0, "network", `Could not reach the market (${path}): ${(cause as Error).message}`);
   }

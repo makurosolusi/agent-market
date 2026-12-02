@@ -47,3 +47,6 @@ credentials.json
 service-account.json
 .aws/
 .gcp/
+
+# runtime data: database (settings incl. secrets), generated signing key, icons
+data/
