@@ -1,6 +1,10 @@
 import { MarketError } from "./market.client.ts";
 
-export interface Me { id: number; handle: string; displayName: string; role: "user" | "moderator" | "admin" }
+/** `/v1/me`; the optional fields come from the accounts API (email is private, never shown to others). */
+export interface Me {
+  id: number; handle: string; displayName: string; role: "user" | "admin" | "super_admin";
+  email?: string | null; avatarUrl?: string | null; showHiresPublic?: boolean; handleLocked?: boolean;
+}
 export interface QueueItem { id: number; agent: string | null; version: string | null; reason: string; createdAt: string; scan: { verdict?: string; findings?: { rule: string; line: number; message: string }[] } | null }
 export interface ReportItem { id: number; target: string | null; targetKind: string; reason: string; note: string; createdAt: string }
 export interface LogItem { id: number; actorId: number | null; action: string; targetKind: string; targetId: number; reason: string | null; createdAt: string }
@@ -36,7 +40,6 @@ export async function getMe(): Promise<Me | null> {
     throw e;
   }
 }
-export const isModerator = (me: Me | null): boolean => me?.role === "moderator" || me?.role === "admin";
 
 /** Files a report; `target` is "author/slug" for an agent or the numeric id for a review or comment. */
 export const fileReport = (kind: "agent" | "review" | "comment", target: string, reason: string, note: string) =>
