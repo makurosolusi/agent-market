@@ -1,0 +1,4 @@
+/* Gutter icons for lint findings in the prompt editor (prompt.monaco.ts). */
+.monaco-editor .pm-glyph-error { color: #e51400; }
+.monaco-editor .pm-glyph-warn { color: #bf8803; }
+.monaco-editor .pm-glyph-error, .monaco-editor .pm-glyph-warn { display: flex; align-items: center; justify-content: center; }

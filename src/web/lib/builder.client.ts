@@ -3,7 +3,7 @@ import type { AgentDetail } from "../../contract/contract.types.ts";
 import { parseAgentDetail } from "../../contract/contract.validate.ts";
 import { MarketError } from "./market.client.ts";
 
-export interface LintReport { ok: boolean; issues: { code: string; message: string; field?: string; line?: number }[]; reviewReasons?: string[]; scan: { verdict: string; findings: { rule: string; line: number; message: string; severity: string }[] }; quality: number | null }
+export interface LintReport { ok: boolean; issues: { code: string; message: string; field?: string; line?: number }[]; reviewReasons?: string[]; scan: { verdict: string; findings: { rule: string; line: number; promptLine?: number; message: string; severity: string }[] }; quality: number | null }
 
 /** POSTs JSON to the market (session cookie); throws MarketError with the API's code and message. */
 async function postJson<T>(path: string, body: unknown, init: RequestInit = {}): Promise<T> {
