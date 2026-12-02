@@ -70,7 +70,7 @@ function TeamPanel() {
           (x: Error) => setMsg({ ok: false, text: x.message }),
         );
       }}>
-        <label className="min-w-0 flex-1 text-sm font-medium">Email<input name="email" type="email" required autoComplete="off" className={INPUT} /></label>
+        <label className="min-w-48 flex-1 text-sm font-medium">Email<input name="email" type="email" required autoComplete="off" className={INPUT} /></label>
         <label className="text-sm font-medium">Role<select name="role" className={INPUT}><option value="admin">Admin</option><option value="super_admin">Super admin</option></select></label>
         <button className={BTN_PRIMARY}>Add to team</button>
       </form>
