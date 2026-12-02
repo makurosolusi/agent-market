@@ -17,6 +17,8 @@ export interface AuthUser {
   role: Role;
   showHiresPublic: boolean;
   bannedAt: number | null;
+  /** Why an admin banned the account, shown on the refusal page; optional so in-memory test stores may omit it. */
+  banReason?: string | null;
   /** Deactivated accounts cannot sign in or use tokens; callers must treat them like banned. */
   deactivatedAt: number | null;
   /** True once the user has published a version: the handle can no longer change. */

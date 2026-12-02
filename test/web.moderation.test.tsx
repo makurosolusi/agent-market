@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { parseAgentDetail } from "../src/contract/contract.validate.ts";
 import { AgentDetailView } from "../src/web/components/agent.detail.view.tsx";
 import { CommentList, ReviewList } from "../src/web/components/feedback.list.tsx";
-import { LogPanel, QueuePanel, ReportsPanel } from "../src/web/components/mod.panels.tsx";
+import { LogPanel, QueuePanel, queueReasonText, ReportsPanel } from "../src/web/components/mod.panels.tsx";
 import { VersionsPanel } from "../src/web/pages/profile/bot.versions.panel.tsx";
 import { ReportButton } from "../src/web/components/report.button.tsx";
 import { AboutPage } from "../src/web/pages/about.page.tsx";
@@ -33,7 +33,7 @@ describe("moderation panels", () => {
     const html = renderToStaticMarkup(<QueuePanel onApprove={noop} onReject={noop} items={[{ id: 7, agent: "alice/rev", version: "1.0.0", reason: "first-publishes", createdAt: "2026-07-01T00:00:00Z", scan: { findings: [{ rule: "url", line: 12, message: "URL outside allowlist" }] } }]} />);
     expect(html).toContain("alice/rev");
     expect(html).toContain("v1.0.0");
-    expect(html).toContain("first-publishes");
+    expect(html).toContain("First publishes by a new author");
     expect(html).toContain("line 12: URL outside allowlist");
     expect(html).toContain(">Approve<");
     expect(html).toContain(">Reject<");
@@ -101,8 +101,9 @@ describe("Report buttons", () => {
 
 describe("account client", () => {
   test("getMe: 401 means nobody is signed in; other failures throw; only admin and super_admin count as admins", async () => {
-    stubFetch(Response.json({ error: { code: "unauthorized", message: "x" } }, { status: 401 }));
+    const calls = stubFetch(Response.json({ user: null }));
     expect(await getMe()).toBeNull();
+    expect(calls[0]!.url).toBe("/v1/session");
     stubFetch(Response.json({ error: { code: "internal", message: "x" } }, { status: 500 }));
     await expect(getMe()).rejects.toBeInstanceOf(MarketError);
     const me = (role: "user" | "admin" | "super_admin") => ({ id: 1, handle: "h", displayName: "h", role });
@@ -208,5 +209,16 @@ describe("/admin and /dev pages", () => {
     const flag = stubFetch(Response.json({ key: "MAINTENANCE", on: true, fromEnv: false, isDefault: false }));
     await setFlag("MAINTENANCE", true);
     expect([flag[0]!.url, flag[0]!.init.method]).toEqual(["/v1/dev/flags/MAINTENANCE", "PUT"]);
+  });
+});
+
+describe("queue reasons and delete flow helpers", () => {
+  test("queueReasonText turns tokens into plain text, keeps unknown tokens, names report targets", () => {
+    expect(queueReasonText("first-publishes,scan-warn")).toBe("First publishes by a new author; The safety scan raised a warning");
+    expect(queueReasonText("reports:agent:12")).toBe("Reported (agent)");
+    expect(queueReasonText("something-new")).toBe("something-new");
+  });
+  test("FeaturedEditor refuses a malformed id with an inline error instead of a browser pattern", () => {
+    expect(renderToStaticMarkup(<FeaturedEditor initial={[]} />)).not.toContain("pattern=");
   });
 });

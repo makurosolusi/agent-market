@@ -7,6 +7,8 @@ import { getAdminCategories, getFeatured, saveCategory, setFeatured, type AdminC
 import { BTN, BTN_PRIMARY, INPUT } from "./staff.layout.tsx";
 import { SkeletonRows, toast, toastError } from "./console.ui.tsx";
 
+/** "author/slug": two non-empty parts without spaces or extra slashes. */
+const AGENT_ID = /^[^/\s]+\/[^/\s]+$/;
 const ICON_BTN = "inline-flex size-11 items-center justify-center rounded-md border disabled:opacity-40";
 
 /** Featured shelf on /market: add listed agents by "author/slug", reorder, remove, then save the whole order. */
@@ -20,6 +22,7 @@ export function FeaturedPanel() {
 export function FeaturedEditor({ initial }: { initial: { id: string; title: string }[] }) {
   const [list, setList] = useState(initial);
   const [add, setAdd] = useState("");
+  const [addErr, setAddErr] = useState<string | null>(null);
   const move = (i: number, by: number) => setList((l) => { const c = [...l]; [c[i], c[i + by]] = [c[i + by]!, c[i]!]; return c; });
   const save = () => {
     setFeatured(list.map((a) => a.id)).then(
@@ -33,11 +36,14 @@ export function FeaturedEditor({ initial }: { initial: { id: string; title: stri
       <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => {
         e.preventDefault();
         const id = add.trim().toLowerCase();
+        if (id && !AGENT_ID.test(id)) return setAddErr("Use the form author/slug, for example acme/code-reviewer.");
+        setAddErr(null);
         if (id && !list.some((a) => a.id === id)) setList((l) => [...l, { id, title: "" }]);
         setAdd("");
       }}>
         <label className="min-w-0 flex-1 text-sm font-medium">Agent id (author/slug)
-          <input value={add} onChange={(e) => setAdd(e.target.value)} pattern="[^/\s]+/[^/\s]+" placeholder="acme/code-reviewer" className={INPUT} />
+          <input value={add} onChange={(e) => { setAdd(e.target.value); setAddErr(null); }} placeholder="acme/code-reviewer" aria-invalid={addErr ? true : undefined} aria-describedby={addErr ? "featured-err" : undefined} className={INPUT} />
+          {addErr && <span id="featured-err" role="alert" className="mt-1 block text-sm font-normal text-danger">{addErr}</span>}
         </label>
         <button className={BTN}>Add</button>
       </form>
@@ -64,10 +70,10 @@ function CategoryRow({ c, onSaved }: { c: AdminCategory; onSaved: () => void }) 
   const [v, setV] = useState(c);
   const id = `cat-${c.slug}`;
   return (
-    <tr className="border-t align-top">
-      <th scope="row" className="p-2 text-left font-mono text-sm font-normal">{c.slug}</th>
-      <td className="p-2"><input aria-label={`Label for ${c.slug}`} value={v.label} maxLength={40} onChange={(e) => setV({ ...v, label: e.target.value })} className={`${INPUT} mt-0`} /></td>
-      <td className="p-2">
+    <tr className="grid grid-cols-2 gap-2 border-t p-3 align-top md:table-row md:p-0">
+      <th scope="row" className="col-span-2 p-2 text-left font-mono text-sm font-normal md:table-cell">{c.slug}</th>
+      <td className="col-span-2 p-2 md:table-cell"><input aria-label={`Label for ${c.slug}`} value={v.label} maxLength={40} onChange={(e) => setV({ ...v, label: e.target.value })} className={`${INPUT} mt-0`} /></td>
+      <td className="col-span-2 p-2 md:table-cell">
         <div className="flex items-center gap-2">
           <BotFace id={v.botIcon} size={32} decorative />
           <select aria-label={`Bot face for ${c.slug}`} value={v.botIcon} onChange={(e) => setV({ ...v, botIcon: e.target.value })} className={`${INPUT} mt-0`}>
@@ -76,9 +82,9 @@ function CategoryRow({ c, onSaved }: { c: AdminCategory; onSaved: () => void }) 
           </select>
         </div>
       </td>
-      <td className="p-2"><input aria-label={`Order of ${c.slug}`} type="number" step={1} value={v.sort} onChange={(e) => setV({ ...v, sort: Number(e.target.value) })} className={`${INPUT} mt-0 w-20`} /></td>
-      <td className="p-2"><label htmlFor={id} className="inline-flex min-h-11 items-center gap-2 text-sm"><input id={id} type="checkbox" checked={v.hidden} onChange={(e) => setV({ ...v, hidden: e.target.checked })} className="size-5" />Hidden</label></td>
-      <td className="p-2"><button type="button" className={BTN} onClick={() => saveCategory({ ...v, botIcon: BOT_IDS.includes(v.botIcon as never) ? v.botIcon : undefined })
+      <td className="p-2 md:table-cell"><span className="mb-1 block text-xs text-muted-foreground md:hidden">Order</span><input aria-label={`Order of ${c.slug}`} type="number" step={1} value={v.sort} onChange={(e) => setV({ ...v, sort: Number(e.target.value) })} className={`${INPUT} mt-0 md:w-20`} /></td>
+      <td className="p-2 md:table-cell"><span className="mb-1 block text-xs text-muted-foreground md:hidden">Visibility</span><label htmlFor={id} className="inline-flex min-h-11 items-center gap-2 text-sm"><input id={id} type="checkbox" checked={v.hidden} onChange={(e) => setV({ ...v, hidden: e.target.checked })} className="size-5" />Hidden</label></td>
+      <td className="col-span-2 p-2 md:table-cell"><button type="button" className={`${BTN} w-full md:w-auto`} onClick={() => saveCategory({ ...v, botIcon: BOT_IDS.includes(v.botIcon as never) ? v.botIcon : undefined })
         .then(() => { toast(`Saved ${c.slug}.`); onSaved(); }, toastError)}>Save<span className="sr-only"> {c.slug}</span></button></td>
     </tr>
   );
@@ -94,10 +100,10 @@ export function CategoriesPanel() {
   return (
     <div className="space-y-4">
       <div className="overflow-x-auto rounded-xl border bg-card">
-        <table className="w-full min-w-[40rem] text-sm">
+        <table className="block w-full text-sm md:table">
           <caption className="sr-only">Categories</caption>
-          <thead><tr className="text-left text-muted-foreground"><th scope="col" className="p-2">Slug</th><th scope="col" className="p-2">Label</th><th scope="col" className="p-2">Bot</th><th scope="col" className="p-2">Order</th><th scope="col" className="p-2">Visibility</th><th scope="col" className="p-2"><span className="sr-only">Actions</span></th></tr></thead>
-          <tbody>{cats.data.items.map((c) => <CategoryRow key={`${c.slug}:${n}`} c={c} onSaved={saved} />)}</tbody>
+          <thead className="hidden md:table-header-group"><tr className="text-left text-muted-foreground"><th scope="col" className="p-2">Slug</th><th scope="col" className="p-2">Label</th><th scope="col" className="p-2">Bot</th><th scope="col" className="p-2">Order</th><th scope="col" className="p-2">Visibility</th><th scope="col" className="p-2"><span className="sr-only">Actions</span></th></tr></thead>
+          <tbody className="block md:table-row-group">{cats.data.items.map((c) => <CategoryRow key={`${c.slug}:${n}`} c={c} onSaved={saved} />)}</tbody>
         </table>
       </div>
       <form className="flex flex-wrap items-end gap-2 rounded-xl border p-4" aria-label="Add a category" onSubmit={(e) => {

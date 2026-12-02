@@ -24,8 +24,8 @@ export function EmptyState({ title, hint, icon: Icon = Icons.empty, children }: 
   );
 }
 
-/** Whole-page 403 / 404: a bot face, what happened, and a way back to the market. */
-export function StatusPage({ code, title, hint }: { code: 403 | 404; title: string; hint: string }) {
+/** Whole-page 403 / 404 / 410: a bot face, what happened, and a way back to the market. */
+export function StatusPage({ code, title, hint }: { code: 403 | 404 | 410; title: string; hint: string }) {
   return (
     <div className="mx-auto max-w-md py-12 text-center">
       <BotFace id={code === 403 ? "knight" : "cyclops"} size={120} decorative className="mx-auto" />

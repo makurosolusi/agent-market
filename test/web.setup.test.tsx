@@ -75,7 +75,7 @@ test("settings form never shows saved secrets and locks env-pinned fields", () =
 test("loadMe skips /v1/me on /setup (no 503 noise) and asks the API elsewhere", async () => {
   const calls: string[] = [];
   const real = globalThis.fetch;
-  globalThis.fetch = (async (u: string) => { calls.push(String(u)); return new Response(null, { status: 401 }); }) as unknown as typeof fetch;
+  globalThis.fetch = (async (u: string) => { calls.push(String(u)); return Response.json({ user: null }); }) as unknown as typeof fetch;
   try {
     expect(await loadMe("/setup")).toBeNull();
     expect(calls).toEqual([]);

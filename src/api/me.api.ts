@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import type { AuthDeps } from "../auth/auth.routes.ts";
 import { LastSuperAdminError, type AuthUser } from "../auth/auth.store.ts";
 import { clampLimit, decodeCursor, toPage } from "../db/db.page.ts";
-import { csrfBlocked, errorResponse, requireAuth } from "../auth/auth.guard.ts";
+import { authenticate, csrfBlocked, errorResponse, requireAuth } from "../auth/auth.guard.ts";
 import { issueToken, MAX_TOKENS_PER_USER, parseScopes } from "../auth/api.token.ts";
 import { clearCookie, SESSION_COOKIE } from "../auth/session.cookie.ts";
 
@@ -14,6 +14,12 @@ const readJson = async (req: Request): Promise<Record<string, unknown> | null> =
   const b = await req.json().catch(() => null);
   return b && typeof b === "object" && !Array.isArray(b) ? (b as Record<string, unknown>) : null;
 };
+
+/** GET /v1/session: always 200 `{ user }` (null when signed out or sign-in is off), so the web shell can ask who is here without a 401 console error. */
+export function sessionApi(req: Request, auth: AuthDeps | null): Response {
+  const p = auth ? authenticate(req, auth.store, auth.now()) : null;
+  return Response.json({ user: p ? publicUser(p.user) : null }, { headers: { "Cache-Control": "private, no-store" } });
+}
 
 /** Handles /v1/me, /v1/me/tokens and POST /v1/me/logout-all; returns null for other paths. Token management needs a session, not a token. */
 export async function handleMe(req: Request, d: AuthDeps): Promise<Response | null> {

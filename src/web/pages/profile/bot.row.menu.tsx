@@ -48,7 +48,7 @@ export function BotRowMenu({ bot, onAction }: { bot: MyAgent; onAction: (a: BotA
           {menuEntries(bot).map((m) => {
             const cls = cn(item, m.danger && "mt-1 border-t pt-1 text-danger");
             const Icon = BOT_ACTION_ICON[m.action]!;
-            const pick = () => { setOpen(false); onAction(m.action, bot); };
+            const pick = () => { setOpen(false); button.current?.focus(); onAction(m.action, bot); };
             return m.href
               ? <a key={m.action} role="menuitem" tabIndex={-1} href={m.href} onClick={() => setOpen(false)} className={cls}><Icon aria-hidden className="size-4" />{m.label}</a>
               : <button key={m.action} role="menuitem" tabIndex={-1} type="button" onClick={pick} className={cls}><Icon aria-hidden className="size-4" />{m.label}</button>;

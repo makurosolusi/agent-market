@@ -3,9 +3,9 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSPrope
 import { Icons, NOTICE_ICON } from "@/lib/icons.ts";
 import { cn } from "@/lib/cn.ts";
 
-export const BTN_SM = "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md border px-3 text-sm font-medium hover:bg-surface-hover disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-45 aria-disabled:hover:bg-transparent";
+export const BTN_SM = "inline-flex min-h-11 md:min-h-9 items-center justify-center gap-1.5 rounded-md border px-3 text-sm font-medium hover:bg-surface-hover disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-45 aria-disabled:hover:bg-transparent";
 const MENU_ROOM_PX = 320;
-export const ICON_BTN = "inline-flex size-9 items-center justify-center rounded-md hover:bg-surface-hover aria-disabled:opacity-40 disabled:opacity-40";
+export const ICON_BTN = "inline-flex size-11 md:size-9 items-center justify-center rounded-md hover:bg-surface-hover aria-disabled:opacity-40 disabled:opacity-40";
 
 /**
  * Native modal <dialog>: focus trap, Esc and backdrop close, focus back to the opener. `side` makes it a full-height sheet
@@ -88,7 +88,7 @@ export function ActionMenu({ label, items }: { label: string; items: MenuItem[] 
         <div role="menu" aria-label={label} style={pos} className="fixed z-30 w-60 rounded-lg border bg-card p-1 text-left shadow-lg">
           {items.map((m) => (
             <button key={m.label} type="button" role="menuitem" aria-disabled={m.disabledReason ? true : undefined}
-              onClick={() => { if (m.disabledReason) return; setOpen(false); m.onSelect(); }}
+              onClick={() => { if (m.disabledReason) return; setOpen(false); button.current?.focus(); m.onSelect(); }}
               className={cn("flex w-full items-start gap-2 rounded-md px-2.5 py-2 text-left text-sm hover:bg-surface-hover focus-visible:bg-surface-hover focus-visible:outline-none",
                 m.danger && "text-danger", m.disabledReason && "cursor-not-allowed opacity-60")}>
               <span className="mt-0.5 shrink-0 [&>svg]:size-4">{m.icon}</span>
