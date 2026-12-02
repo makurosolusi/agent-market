@@ -22,10 +22,10 @@ export function adminInputError(handle: unknown, password: unknown): { field: st
   return null;
 }
 
-/** Creates (or re-points) the local admin user; `hash` comes from Bun.password.hash. Call inside the setup transaction. */
+/** Creates (or re-points) the local admin user as super_admin; `hash` comes from Bun.password.hash. Call inside the setup transaction. */
 export function createLocalAdmin(db: Database, handle: string, hash: string): number {
   const u = upsertGithubUser(db, { githubId: LOCAL_ADMIN_GITHUB_ID, handle, displayName: handle });
-  setRole(db, u.id, "admin");
+  setRole(db, u.id, "super_admin");
   setSettings(db, { [LOCAL_ADMIN_USER_ID]: String(u.id), [LOCAL_ADMIN_PASSWORD_HASH]: hash });
   return u.id;
 }
@@ -37,7 +37,7 @@ export async function checkLocalLogin(db: Database, handle: unknown, password: u
   const u = admin && handle.toLowerCase() === admin.handle.toLowerCase() ? admin : getUserByHandle(db, handle);
   const hash = u ? (u === admin ? getSetting(db, LOCAL_ADMIN_PASSWORD_HASH) : getPasswordHash(db, u.id)) : null;
   if (!u || !hash) return null;
-  return (await Bun.password.verify(password, hash)) && !u.bannedAt ? u.id : null;
+  return (await Bun.password.verify(password, hash)) && !u.bannedAt && !u.deactivatedAt ? u.id : null;
 }
 
 /** Starts a session and returns its Set-Cookie value. */
@@ -47,7 +47,7 @@ export function sessionCookie(store: AuthStore, cfg: AuthConfig, userId: number,
   return setCookie(SESSION_COOKIE, sid, Math.floor(cfg.sessionTtlMs / 1000));
 }
 
-/** Wraps the store so the first GitHub sign-in becomes admin when the wizard chose "use GitHub later". */
+/** Wraps the store so the first GitHub sign-in becomes super_admin when the wizard chose "use GitHub later". */
 export function withFirstGithubAdmin(store: AuthStore, db: Database): AuthStore {
   return {
     ...store,
@@ -55,7 +55,7 @@ export function withFirstGithubAdmin(store: AuthStore, db: Database): AuthStore 
       const u = store.upsertUser(p);
       if (getSetting(db, ADMIN_FIRST_GITHUB) !== "1") return u;
       db.transaction(() => {
-        setRole(db, u.id, "admin");
+        setRole(db, u.id, "super_admin");
         deleteSetting(db, ADMIN_FIRST_GITHUB);
       })();
       return store.getUser(u.id)!;

@@ -9,10 +9,11 @@ import { afterLogin } from "@/components/require.role.tsx";
 
 /** GitHub sign-in entry served by the market's auth routes (outside the SPA). */
 const GITHUB_LOGIN_PATH = "/auth/github/login";
+const GOOGLE_LOGIN_PATH = "/auth/google/login";
 const input = "mt-1 block min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm font-normal";
 
 /**
- * Sign-in: local accounts (password form). The GitHub button only shows when the server runs with GITHUB_LOGIN=on.
+ * Sign-in: Google (when configured), local accounts (password form). The GitHub button only shows when the server runs with GITHUB_LOGIN=on.
  * Afterwards (and for an already signed-in visitor) goes to `next` when the role may open it, else the role's home.
  */
 export function LoginPage({ me, next }: { me: Async<Me | null>; next: string | null }) {
@@ -27,6 +28,7 @@ export function LoginPage({ me, next }: { me: Async<Me | null>; next: string | n
   return (
     <div className="max-w-sm space-y-6">
       <h1 className="text-2xl font-semibold">Sign in</h1>
+      {s.googleSignIn && <a href={next ? `${GOOGLE_LOGIN_PATH}?next=${encodeURIComponent(next)}` : GOOGLE_LOGIN_PATH} className="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground"><LogIn aria-hidden className="size-4" />Sign in with Google</a>}
       {s.githubSignIn && <a href={GITHUB_LOGIN_PATH} className="inline-flex min-h-11 items-center gap-2 rounded-md border px-4 text-sm font-medium hover:bg-surface-hover"><LogIn aria-hidden className="size-4" />Sign in with GitHub</a>}
       {s.localSignIn && (
         <form className="space-y-3" aria-label="Sign in" onSubmit={(e) => {

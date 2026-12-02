@@ -23,13 +23,13 @@ export function csrfBlocked(req: Request, cfg: AuthConfig): Response | null {
   return errorResponse(403, "bad_origin", "Origin header missing or not allowed");
 }
 
-/** Identifies the caller from a Bearer token or session cookie; null when anonymous, expired or banned. */
+/** Identifies the caller from a Bearer token or session cookie; null when anonymous, expired, banned or deactivated. */
 export function authenticate(req: Request, store: AuthStore, now: number): Principal | null {
   const bearer = req.headers.get("authorization")?.match(/^Bearer (.+)$/)?.[1];
   if (bearer) {
     const rec = verifyToken(store, bearer, now);
     const user = rec && store.getUser(rec.userId);
-    return user && !user.bannedAt ? { user, via: "token", scopes: rec.scopes } : null;
+    return user && !user.bannedAt && !user.deactivatedAt ? { user, via: "token", scopes: rec.scopes } : null;
   }
   const sid = readCookie(req, SESSION_COOKIE);
   if (!sid) return null;
@@ -41,7 +41,7 @@ export function authenticate(req: Request, store: AuthStore, now: number): Princ
     return null;
   }
   const user = store.getUser(s.userId);
-  return user && !user.bannedAt ? { user, via: "session", scopes: null } : null;
+  return user && !user.bannedAt && !user.deactivatedAt ? { user, via: "session", scopes: null } : null;
 }
 
 /** Guard for handlers: returns the principal or the 401/403 response to send. */
