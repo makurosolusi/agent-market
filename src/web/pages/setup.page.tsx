@@ -8,7 +8,7 @@ const STEPS = ["Site and admin", "Signing key", "AI builder"] as const;
 const AI_KEYS = ["ANTHROPIC_API_KEY", "BUILDER_BASE_URL", "BUILDER_AUTH_HEADER", "BUILDER_MODEL", "BUILDER_USER_DAILY_DRAFTS", "BUILDER_DAILY_USD_CAP", "BUILDER_MAX_OUTPUT_TOKENS", "BUILDER_PRICE_IN_PER_MTOK", "BUILDER_PRICE_OUT_PER_MTOK"];
 const btn = "min-h-11 rounded-md px-4 text-sm font-medium disabled:opacity-50";
 
-/** First-run wizard at /setup (outside the hash router): site, admin, signing key, AI builder. GitHub sign-in is off for now. Only works before the market is set up. */
+/** First-run wizard at /setup (outside the site shell): site, admin, signing key, AI builder. GitHub sign-in is off for now. Only works before the market is set up. */
 export function SetupPage() {
   const token = new URLSearchParams(location.search).get("token");
   const status = useAsync(() => getSetupStatus(token), "setup-status");
@@ -18,7 +18,7 @@ export function SetupPage() {
       {status.state === "loading" && <div role="status" aria-label="Loading" className="mt-6 h-32 animate-pulse rounded-xl border bg-muted" />}
       {status.state === "error" && <div className="mt-6"><ErrorState message={status.error.message} /></div>}
       {status.state === "ready" && (status.data.setUp
-        ? <p className="mt-6">This market is already set up. Admins change settings on the <a className="underline" href="/#/settings">Settings</a> page.</p>
+        ? <p className="mt-6">This market is already set up. Admins change settings on the <a className="underline" href="/admin/settings">Settings</a> page.</p>
         : status.data.canSetUp
           ? <Wizard status={status.data} token={token} />
           : <p role="alert" className="mt-6">Setup only runs from the server itself (open <code>http://localhost:PORT/setup</code> there) or from the setup link printed in the server console, which carries a one-time token.</p>)}
@@ -41,7 +41,7 @@ export function Wizard({ status, token }: { status: SetupStatus; token: string |
     setErr(null);
     try {
       await runSetup(Object.fromEntries(Object.entries(v).filter(([k]) => !drop.includes(k))), admin, token);
-      location.href = "/#/";
+      location.href = "/";
     } catch (e) {
       setErr(e as Error);
     } finally {

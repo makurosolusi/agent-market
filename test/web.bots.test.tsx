@@ -8,7 +8,7 @@ import { normaliseDraft } from "../src/builder/builder.service.ts";
 import { BOT_COLORS, BOT_IDS, BotGrid } from "../src/web/bots/index.ts";
 import { AgentIcon } from "../src/web/components/agent.icon.tsx";
 import { IconPicker } from "../src/web/components/icon.picker.tsx";
-import { AppHeader } from "../src/web/components/app.header.tsx";
+import { SiteShell } from "../src/web/components/site.shell.tsx";
 import { BotsPage } from "../src/web/pages/bots.page.tsx";
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
@@ -58,7 +58,7 @@ describe("web", () => {
     expect(out.match(/name="icon-bot"/g)).toHaveLength(30);
     expect(out.match(/name="icon-color"/g)).toHaveLength(12);
     expect(out).toContain('type="file"');
-    expect(out).toContain('href="#/bots"');
+    expect(out).toContain('href="/bots"');
   });
 
   test("Bots page renders all 30; a colour switch paints every face; the header links to it", () => {
@@ -67,6 +67,6 @@ describe("web", () => {
     expect(page.match(/data-bot="/g)).toHaveLength(30);
     const pink = html(<BotGrid color="pink" size={40} theme="light" onPick={() => {}} />);
     expect(pink.match(/<rect x="10" y="16" width="44" height="38" rx="\d+" fill="var\(--bot-pink\)"/g)).toHaveLength(30);
-    expect(html(<AppHeader q="" />)).toContain('href="#/bots"');
+    expect(html(<SiteShell route={{ path: "/", params: new URLSearchParams() }} me={null}>x</SiteShell>)).toContain('href="/bots"');
   });
 });

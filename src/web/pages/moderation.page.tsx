@@ -21,7 +21,7 @@ export function ModerationPage() {
   }, `${tab}:${allowed}`, n);
 
   if (me.state === "loading") return <div role="status" aria-label="Loading" className="h-32 animate-pulse rounded-xl border bg-muted" />;
-  if (!allowed) return <p>Moderation is only available to moderators. <a className="underline" href="#/">Back to all agents</a></p>;
+  if (!allowed) return <p>Moderation is only available to moderators. <a className="underline" href="/market">Back to the market</a></p>;
   const act = (f: () => Promise<unknown>) => { setErr(null); f().then(() => setN((x) => x + 1), (e: Error) => setErr(e)); };
 
   return (

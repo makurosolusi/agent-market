@@ -17,7 +17,7 @@ export function DetailPage({ id }: { id: string }) {
     return (
       <div>
         <ErrorState message={notFound ? `No agent called "${id}" exists.` : r.error.message} />
-        <a href="#/" className="mt-4 inline-flex min-h-11 items-center underline">Back to all agents</a>
+        <a href="/market" className="mt-4 inline-flex min-h-11 items-center underline">Back to the market</a>
       </div>
     );
   }

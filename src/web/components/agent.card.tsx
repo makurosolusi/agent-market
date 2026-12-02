@@ -1,12 +1,17 @@
 import { Download } from "lucide-react";
 import type { AgentSummary } from "../../contract/contract.types.ts";
-import { agentHref } from "@/lib/hash.route.ts";
+import { agentHref } from "@/lib/path.route.ts";
 import { compactCount } from "@/lib/format.ts";
 import { AgentIcon } from "@/components/agent.icon.tsx";
 import { Rating } from "@/components/rating.tsx";
+import { overallRisk, type RiskLevel } from "@/lib/tool.risk.ts";
+import { cn } from "@/lib/cn.ts";
 
-/** Browse grid card: big icon, name, author, one-line purpose, category, downloads, rating. The whole card is one link. */
+const RISK: Record<RiskLevel, [string, string]> = { low: ["Low risk", "bg-ok-bg text-ok"], medium: ["Medium risk", "bg-warn-bg text-warn"], high: ["High risk", "bg-danger-bg text-danger"] };
+
+/** Market card: bot face, name, author, one-line purpose, category, risk of its tools, downloads, rating. The whole card is one link. */
 export function AgentCard({ agent }: { agent: AgentSummary }) {
+  const [risk, tone] = RISK[overallRisk(agent.tools)];
   return (
     <li className="relative flex flex-col gap-3 rounded-xl border bg-card p-4 hover:bg-surface-hover">
       <div className="flex items-center gap-3">
@@ -23,6 +28,7 @@ export function AgentCard({ agent }: { agent: AgentSummary }) {
       <p className="line-clamp-2 text-sm">{agent.summary}</p>
       <div className="mt-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
         <span className="rounded-sm bg-muted px-2 py-0.5">{agent.category}</span>
+        <span className={cn("rounded-sm px-2 py-0.5 font-medium", tone)}>{risk}</span>
         <span className="inline-flex items-center gap-1" title="Downloads">
           <Download aria-hidden className="size-3.5" />{compactCount(agent.downloads)}<span className="sr-only"> downloads</span>
         </span>

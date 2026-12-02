@@ -7,7 +7,12 @@ import { addMarketCommand, hireCommand } from "../src/web/components/hire.panel.
 import { EmptyState, ErrorState } from "../src/web/components/state.views.tsx";
 import { compactCount } from "../src/web/lib/format.ts";
 import { overallRisk, toolRisk } from "../src/web/lib/tool.risk.ts";
-import { parseHash, hashHref } from "../src/web/lib/hash.route.ts";
+import { agentHref, legacyPath, loginHref, pathHref } from "../src/web/lib/path.route.ts";
+import { afterLogin, canOpen, homeFor, needFor, RequireRole } from "../src/web/components/require.role.tsx";
+import { menuItems } from "../src/web/components/account.menu.tsx";
+import { SiteShell } from "../src/web/components/site.shell.tsx";
+import { FALLBACK_CATEGORIES, CategoryChips } from "../src/web/pages/market.page.tsx";
+import { Page } from "../src/web/app.tsx";
 import { MarketError, getAgent, listAgents } from "../src/web/lib/market.client.ts";
 
 const read = (p: string) => Bun.file(`${import.meta.dir}/../fixtures/api/${p}`).json();
@@ -26,7 +31,8 @@ describe("AgentCard", () => {
     expect(html).toContain(">review<");
     expect(html).toContain("420");
     expect(html).toContain("4.5");
-    expect(html).toContain('href="#/agents/acme/code-reviewer"');
+    expect(html).toContain('href="/market/acme/code-reviewer"');
+    expect(html).toContain("Low risk");
   });
 
   test("an agent without ratings says so and does not print NaN", () => {
@@ -113,12 +119,11 @@ describe("lib", () => {
     expect(overallRisk([])).toBe("low");
   });
 
-  test("compactCount and hash routes", () => {
+  test("compactCount and path links", () => {
     expect([compactCount(999), compactCount(1234), compactCount(12_500), compactCount(2_000_000)]).toEqual(["999", "1.2k", "13k", "2M"]);
-    const r = parseHash("#/?q=code%20review&category=docs");
-    expect(r.path).toBe("/");
-    expect(r.params.get("q")).toBe("code review");
-    expect(hashHref("/", { q: "a b", category: "" })).toBe("#/?q=a+b");
+    expect(pathHref("/market", { q: "a b", category: "" })).toBe("/market?q=a+b");
+    expect(agentHref("acme/x")).toBe("/market/acme/x");
+    expect(loginHref("/profile?tab=1")).toBe("/login?next=%2Fprofile%3Ftab%3D1");
   });
 });
 
@@ -150,5 +155,90 @@ describe("market client", () => {
     expect(e.status).toBe(0);
     expect(e.message).toContain("/v1/agents");
     expect(e.message).toContain("offline");
+  });
+});
+
+describe("real-path routing", () => {
+  test("legacy hash links are rewritten to real paths", () => {
+    expect(legacyPath("#/agents/acme/code-reviewer")).toBe("/market/acme/code-reviewer");
+    expect(legacyPath("#/my-agents")).toBe("/profile/bots");
+    expect(legacyPath("#/settings")).toBe("/admin/settings");
+    expect(legacyPath("#/?q=review&category=docs")).toBe("/market?q=review&category=docs");
+    expect(legacyPath("#/bots")).toBe("/bots");
+    expect(legacyPath("#/builder")).toBe("/build");
+    expect(legacyPath("#privacy")).toBeNull();
+    expect(legacyPath("")).toBeNull();
+  });
+
+  const user = { role: "user" as const };
+  const admin = { role: "admin" as const };
+  const sup = { role: "super_admin" } as unknown as { role: "admin" }; // test-only: Me's role type gains super_admin with T1
+
+  test("canOpen follows the access table (PLAN §1)", () => {
+    const rows: [string, boolean[]][] = [
+      // path, [anonymous, user, admin, super_admin]
+      ["/", [true, true, true, true]],
+      ["/market/acme/x", [true, true, true, true]],
+      ["/build", [false, true, true, true]],
+      ["/profile/bots", [false, true, true, true]],
+      ["/admin/settings", [false, false, true, true]],
+      ["/dev/users", [false, false, false, true]],
+      ["/developer", [true, true, true, true]],
+    ];
+    for (const [path, want] of rows) expect([null, user, admin, sup].map((w) => canOpen(w, path))).toEqual(want);
+    expect(needFor("/administrator")).toBeNull();
+  });
+
+  test("post-login redirect: allowed same-origin next wins, otherwise the role's home", () => {
+    expect([homeFor(user), homeFor(admin), homeFor(sup)]).toEqual(["/market", "/admin", "/admin"]);
+    expect(afterLogin(user, "/build?x=1")).toBe("/build?x=1");
+    expect(afterLogin(user, "/admin")).toBe("/market");
+    expect(afterLogin(admin, null)).toBe("/admin");
+    for (const bad of ["//evil.example/x", "/\\evil.example", "https://evil.example", "/login?next=/x", "javascript:alert(1)"]) expect(afterLogin(user, bad)).toBe("/market");
+  });
+
+  test("account menu items per role", () => {
+    const labels = (w: { role: "user" | "admin" }) => menuItems(w).map((m) => m.label);
+    expect(labels(user)).toEqual(["Profile", "My bots"]);
+    expect(labels(admin)).toEqual(["Profile", "My bots", "Admin"]);
+    expect(labels(sup)).toEqual(["Profile", "My bots", "Admin", "Dev"]);
+  });
+
+  const route = (path: string, qs = "") => ({ path, params: new URLSearchParams(qs) });
+  const me = (data: { id: number; handle: string; displayName: string; role: "user" | "admin" } | null) => ({ state: "ready" as const, data });
+
+  test("shell: Sign in carries the current page as next when signed out; the avatar menu button when signed in", () => {
+    const out = renderToStaticMarkup(<SiteShell route={route("/market", "q=x")} me={null}>body</SiteShell>);
+    expect(out).toContain('href="/login?next=%2Fmarket%3Fq%3Dx"');
+    expect(out).toContain('role="search"');
+    expect(out).toContain('aria-current="page"');
+    const signed = renderToStaticMarkup(<SiteShell route={route("/")} me={{ id: 7, handle: "dana", displayName: "Dana", role: "user" }}>body</SiteShell>);
+    expect(signed).toContain('aria-label="Account menu for Dana"');
+    expect(signed).toContain('aria-haspopup="menu"');
+    expect(signed).not.toContain(">Sign in<");
+    expect(signed).not.toContain('role="search"');
+  });
+
+  test("guard: loading and anonymous show a skeleton, too low a role a 403 page, enough the page", () => {
+    const g = (m: Parameters<typeof RequireRole>[0]["me"], need: "user" | "admin" | "super_admin") => renderToStaticMarkup(<RequireRole me={m} need={need}><p>secret</p></RequireRole>);
+    expect(g({ state: "loading" }, "user")).toContain('role="status"');
+    expect(g(me(null), "user")).not.toContain("secret");
+    expect(g(me({ id: 1, handle: "u", displayName: "u", role: "user" }), "admin")).toContain("403");
+    expect(g(me({ id: 1, handle: "a", displayName: "a", role: "admin" }), "super_admin")).toContain("403");
+    expect(g(me({ id: 1, handle: "a", displayName: "a", role: "admin" }), "admin")).toContain("secret");
+  });
+
+  test("pages by path: landing, market chips with bot faces, 404, guarded unknown /dev path", () => {
+    const page = (path: string, m = me(null)) => renderToStaticMarkup(<Page route={route(path)} me={m} />);
+    expect(page("/")).toContain("Hire ready-made Claude Code agents");
+    expect(page("/")).toContain("Browse the market");
+    expect(page("/", me({ id: 1, handle: "u", displayName: "u", role: "user" }))).toContain("Open market");
+    const market = page("/market");
+    for (const c of FALLBACK_CATEGORIES) expect(market).toContain(`href="/market?category=${c.slug}"`);
+    expect(market).toContain("Featured");
+    expect(market).toContain("Top downloads");
+    expect(page("/nope")).toContain("Page not found");
+    expect(page("/dev/users", me({ id: 1, handle: "u", displayName: "u", role: "user" }))).toContain("403");
+    expect(renderToStaticMarkup(<CategoryChips categories={FALLBACK_CATEGORIES} active="docs" />)).toMatch(/aria-current="page"[^>]*>.*Docs/);
   });
 });

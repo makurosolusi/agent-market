@@ -14,7 +14,7 @@ export function SettingsPage() {
   if (loaded.state === "error") {
     const e = loaded.error;
     return e instanceof MarketError && (e.status === 401 || e.status === 403)
-      ? <p>Settings are only available to admins. <a className="underline" href="#/login">Sign in</a></p>
+      ? <p>Settings are only available to admins. <a className="underline" href="/login">Sign in</a></p>
       : <ErrorState message={e.message} onRetry={() => setN((x) => x + 1)} />;
   }
   return <SettingsForm initial={loaded.data} />;

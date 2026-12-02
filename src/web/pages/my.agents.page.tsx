@@ -4,7 +4,7 @@ import { MarketError } from "@/lib/market.client.ts";
 import { useAsync } from "@/lib/use.async.ts";
 import { MyAgentsView } from "@/components/my.agents.view.tsx";
 import { ErrorState } from "@/components/state.views.tsx";
-import { LOGIN_PATH } from "@/components/app.header.tsx";
+import { LOGIN_PATH } from "@/lib/path.route.ts";
 
 /** Author's "My agents": own agents in any status, their versions, and yank. */
 export function MyAgentsPage() {

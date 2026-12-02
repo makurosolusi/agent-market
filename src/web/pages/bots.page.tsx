@@ -1,6 +1,6 @@
 import { BotGallery } from "@/bots/index.ts";
 
-/** `#/bots`: the 30 bot faces an agent's icon can be, in any colour, size and theme; clicking one copies its ref. */
+/** `/bots`: the 30 bot faces an agent's icon can be, in any colour, size and theme; clicking one copies its ref. */
 export function BotsPage() {
   return (
     <div className="space-y-4">

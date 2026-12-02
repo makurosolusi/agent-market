@@ -6,10 +6,10 @@ import { KNOWN_TOOLS } from "../../publish/agent.lint.ts";
 import { IconPicker } from "@/components/icon.picker.tsx";
 import { AgentIcon } from "@/components/agent.icon.tsx";
 import { ErrorState } from "@/components/state.views.tsx";
-import { LOGIN_PATH } from "@/components/app.header.tsx";
+import { LOGIN_PATH } from "@/lib/path.route.ts";
 import { lintAgentMd, publishNew, requestDraft, type LintReport } from "@/lib/builder.client.ts";
 import { CATEGORIES } from "@/lib/categories.ts";
-import { agentHref } from "@/lib/hash.route.ts";
+import { agentHref } from "@/lib/path.route.ts";
 import { MarketError } from "@/lib/market.client.ts";
 
 const LINT_DELAY_MS = 400;
