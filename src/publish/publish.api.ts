@@ -1,5 +1,6 @@
 /** Author-facing publish routes (plan 5.2). Handler module: server.ts calls it and falls through on null. */
 import { csrfBlocked, requireAuth } from "../auth/auth.guard.ts";
+import { isAdmin } from "../auth/roles.ts";
 import { ContractError, httpUrl, KEBAB, license, str } from "../contract/contract.check.ts";
 import { createAgent, getAgent, updateListing, yankVersion, type ListingPatch } from "../db/index.ts";
 import { BOT_REF_PREFIX, botRef, curatedRef } from "../icons/icon.curated.ts";
@@ -111,7 +112,7 @@ export async function handlePublish(req: Request, d: PublishDeps): Promise<Respo
   const [, handle, slug, version] = (am ?? vm)!;
   const agent = getAgent(d.db, decodeURIComponent(handle!), decodeURIComponent(slug!));
   if (!agent || agent.status === "removed") return fail(404, "not_found", "Agent not found");
-  const mod = p.user.role === "moderator" || p.user.role === "admin";
+  const mod = isAdmin(p.user);
   const own = agent.authorId === p.user.id;
 
   if (am) {

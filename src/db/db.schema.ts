@@ -6,7 +6,10 @@
  * Privacy (D12): no table stores an IP address or any raw install id. Dedupe uses
  * sha256 hashes only; a schema test asserts no column looks like an IP.
  */
-export const MIGRATIONS: string[] = [
+/** A plain string runs in one transaction. `foreignKeysOff` entries run with PRAGMA foreign_keys = OFF (a parent-table rebuild) and are checked with foreign_key_check before commit. */
+export type Migration = string | { sql: string; foreignKeysOff: true };
+
+export const MIGRATIONS: Migration[] = [
   `
   CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value INTEGER NOT NULL);
   -- seq is the global change counter behind /v1/index etags
@@ -265,4 +268,72 @@ export const MIGRATIONS: string[] = [
   -- A table, not a users column: SQLite has no ADD COLUMN IF NOT EXISTS, and entries must be re-runnable.
   CREATE TABLE IF NOT EXISTS local_passwords (user_id INTEGER PRIMARY KEY REFERENCES users(id), hash TEXT NOT NULL);
   `,
+  // 5th entry: accounts and roles (plan accounts-roles section 7). Rebuilds `users` because SQLite cannot change a CHECK in place.
+  // foreign keys are switched off by migrate() for this entry (users is the parent of most tables) and checked before commit.
+  {
+    foreignKeysOff: true,
+    sql: `
+  DROP TABLE IF EXISTS users_new;
+  CREATE TABLE users_new (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    -- NULL for Google accounts; GitHub/local accounts keep theirs
+    github_id INTEGER UNIQUE,
+    google_sub TEXT UNIQUE,
+    -- verified Google email, lower-case, private (never in public APIs)
+    email TEXT,
+    handle TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    display_name TEXT,
+    avatar_url TEXT,
+    role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user','admin','super_admin')),
+    verified_at TEXT,
+    banned_at TEXT,
+    ban_reason TEXT,
+    deactivated_at TEXT,
+    -- set at the first published version: the handle is part of public author/slug ids and is frozen after that
+    handle_locked_at TEXT,
+    last_login_at TEXT,
+    show_hires_public INTEGER NOT NULL DEFAULT 0 CHECK (show_hires_public IN (0,1)),
+    created_at TEXT NOT NULL
+  );
+  -- Role renames: the old "admin" (wizard admin / first sign-in) becomes super_admin and the old "moderator" becomes admin.
+  -- CASE reads the old value, so the two renames cannot chain into each other. This entry is atomic (one transaction with
+  -- user_version) so it never runs twice; it is NOT safe to execute by hand on a migrated database.
+  INSERT INTO users_new (id, github_id, handle, display_name, avatar_url, role, verified_at, banned_at, show_hires_public, created_at, handle_locked_at)
+  SELECT id, github_id, handle, display_name, avatar_url,
+         CASE role WHEN 'moderator' THEN 'admin' WHEN 'admin' THEN 'super_admin' ELSE 'user' END,
+         verified_at, banned_at, show_hires_public, created_at,
+         -- accounts that already published keep their handle frozen
+         (SELECT min(v.created_at) FROM agents a JOIN agent_versions v ON v.agent_id = a.id WHERE a.author_id = users.id)
+  FROM users;
+  DROP TABLE users;
+  ALTER TABLE users_new RENAME TO users;
+  CREATE INDEX IF NOT EXISTS users_role_idx ON users (role, id);
+  CREATE INDEX IF NOT EXISTS users_email_idx ON users (email);
+
+  -- Team invites: applied at the invitee's first verified Google sign-in.
+  CREATE TABLE IF NOT EXISTS role_invites (
+    email TEXT PRIMARY KEY,
+    role TEXT NOT NULL CHECK (role IN ('admin','super_admin')),
+    invited_by INTEGER REFERENCES users(id),
+    created_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS featured (
+    agent_id INTEGER PRIMARY KEY REFERENCES agents(id),
+    rank INTEGER NOT NULL,
+    added_by INTEGER REFERENCES users(id),
+    added_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS categories (
+    slug TEXT PRIMARY KEY,
+    label TEXT NOT NULL,
+    bot_icon TEXT,
+    sort INTEGER NOT NULL DEFAULT 0,
+    hidden_at TEXT
+  );
+  -- same list the web offered before the table existed (src/web/lib/categories.ts)
+  INSERT OR IGNORE INTO categories (slug, label, sort) VALUES
+    ('review', 'Review', 10), ('testing', 'Testing', 20), ('docs', 'Docs', 30),
+    ('security', 'Security', 40), ('refactoring', 'Refactoring', 50), ('devops', 'DevOps', 60);
+  `,
+  },
 ];
