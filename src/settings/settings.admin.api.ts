@@ -14,8 +14,8 @@ import { parseSettings } from "./settings.parse.ts";
 import { effectiveEnv, setSettings, settingsView, type SettingKey } from "./settings.store.ts";
 import type { SetupDeps } from "./setup.api.ts";
 
-/** Settings that decide who can sign in: changing them can lock everyone out or open the door, so super_admin only. */
-export const SIGN_IN_KEYS: readonly SettingKey[] = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "GITHUB_LOGIN", "LOCAL_LOGIN"];
+/** Settings that decide who can sign in (PUBLIC_ORIGIN builds the OAuth redirect URIs): changing them can lock everyone out or open the door, so super_admin only. */
+export const SIGN_IN_KEYS: readonly SettingKey[] = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "GITHUB_LOGIN", "LOCAL_LOGIN", "PUBLIC_ORIGIN"];
 
 export function authCfg(d: SetupDeps): AuthConfig | null {
   try {

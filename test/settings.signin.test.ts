@@ -35,13 +35,14 @@ beforeAll(async () => {
 
 describe("sign-in settings are super_admin only", () => {
   test("an admin gets 403 on every sign-in key and nothing is stored", async () => {
-    for (const key of ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "GITHUB_LOGIN", "LOCAL_LOGIN"]) {
-      const value = key === "GITHUB_LOGIN" ? "on" : key === "LOCAL_LOGIN" ? "off" : "abc";
+    for (const key of ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "GITHUB_LOGIN", "LOCAL_LOGIN", "PUBLIC_ORIGIN"]) {
+      const value = key === "PUBLIC_ORIGIN" ? "https://evil.example" : key === "GITHUB_LOGIN" ? "on" : key === "LOCAL_LOGIN" ? "off" : "abc";
       const r = await put("adm", { BUILDER_MODEL: "m1", [key]: value });
       expect(r.status).toBe(403);
       expect((await r.json()).error.field).toBe(key);
     }
     expect(getSetting(d.db, "GOOGLE_CLIENT_ID")).toBeNull();
+    expect(getSetting(d.db, "PUBLIC_ORIGIN")).toBe(ORIGIN);
     expect(getSetting(d.db, "BUILDER_MODEL")).toBeNull(); // the whole patch is refused
   });
 
@@ -57,6 +58,11 @@ describe("sign-in settings are super_admin only", () => {
     const rows = listModerationLog(d.db).items.filter((e) => e.action === "setting.change");
     expect(rows.map((e) => e.reason)).toEqual(["GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET", "BUILDER_MODEL"]);
     expect(JSON.stringify(rows)).not.toContain(SECRET);
+  });
+
+  test("a super_admin may change PUBLIC_ORIGIN and it is audited", async () => {
+    expect((await put("root", { PUBLIC_ORIGIN: ORIGIN })).status).toBe(200);
+    expect(listModerationLog(d.db).items[0]!.reason).toBe("PUBLIC_ORIGIN");
   });
 });
 
