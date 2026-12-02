@@ -1,8 +1,8 @@
-import { useState } from "react";
-import { Star } from "lucide-react";
+import { useRef, useState } from "react";
 import type { Me } from "@/lib/account.client.ts";
 import type { Review } from "@/lib/market.types.ts";
-import { FEEDBACK_MAX_CHARS, saveReview, writeError } from "@/lib/feedback.client.ts";
+import { FEEDBACK_MAX_CHARS, nearLimit, runLocked, saveReview, writeError } from "@/lib/feedback.client.ts";
+import { reviewDraft } from "@/lib/feedback.state.ts";
 import { Icons } from "@/lib/icons.ts";
 import { loginHref } from "@/lib/path.route.ts";
 import { cn } from "@/lib/cn.ts";
@@ -22,7 +22,7 @@ export function StarInput({ value, onChange }: { value: number; onChange: (n: nu
       {STARS.map((n) => (
         <label key={n} className="relative inline-flex size-11 cursor-pointer items-center justify-center rounded-md has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring">
           <input type="radio" name="rating" value={n} checked={value === n} onChange={() => onChange(n)} className="peer sr-only" aria-label={`${n} ${n === 1 ? "star" : "stars"}`} />
-          <Star aria-hidden className={cn("size-6", n <= value ? "fill-current text-warn" : "text-muted-foreground")} />
+          <Icons.star aria-hidden className={cn("size-6", n <= value ? "fill-current text-warn" : "text-muted-foreground")} />
         </label>
       ))}
     </fieldset>
@@ -35,8 +35,9 @@ export function ReviewForm({ agentId, authorHandle, me, mine, onSaved }: {
   onSaved: (rating: { average: number | null; count: number }, review: { rating: number; body: string }) => void;
 }) {
   const [editing, setEditing] = useState(false);
-  const [rating, setRating] = useState(mine?.rating ?? 0);
-  const [body, setBody] = useState(mine?.body ?? "");
+  const [rating, setRating] = useState(0);
+  const [body, setBody] = useState("");
+  const lock = useRef({ busy: false });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
@@ -48,13 +49,14 @@ export function ReviewForm({ agentId, authorHandle, me, mine, onSaved }: {
   }
   if (gate === "own") return <p className="text-sm text-muted-foreground">You cannot review your own bot.</p>;
 
+  const saved = <p role="status" className="text-sm text-ok">{done ? "Review saved." : ""}</p>;
   if (mine && !editing) {
     return (
       <div className="rounded-xl border bg-card p-3 text-sm">
         <p className="font-medium">Your review: <span aria-label={`${mine.rating} out of 5`}>{mine.rating}/5</span></p>
         {mine.body && <p className="mt-1 whitespace-pre-wrap break-words">{mine.body}</p>}
-        {done && <p role="status" className="mt-1 text-ok">Review saved.</p>}
-        <button type="button" onClick={() => { setDone(false); setEditing(true); }} className={cn(btn, "-ml-4 mt-1 underline")}><Icons.edit aria-hidden className="size-4" />Edit</button>
+        {saved}
+        <button type="button" onClick={() => { const d = reviewDraft(mine); setRating(d.rating); setBody(d.body); setError(null); setDone(false); setEditing(true); }} className={cn(btn, "-ml-4 mt-1 underline")}><Icons.edit aria-hidden className="size-4" />Edit</button>
       </div>
     );
   }
@@ -62,27 +64,30 @@ export function ReviewForm({ agentId, authorHandle, me, mine, onSaved }: {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (rating < 1) return setError("Choose a star rating from 1 to 5.");
-    setBusy(true); setError(null);
-    try {
-      onSaved(await saveReview(agentId, rating, body), { rating, body: body.trim() });
-      setEditing(false); setDone(true);
-    } catch (err) {
-      setError(writeError(err));
-    } finally {
-      setBusy(false);
-    }
+    await runLocked(lock.current, async () => {
+      setBusy(true); setError(null);
+      try {
+        onSaved(await saveReview(agentId, rating, body), { rating, body: body.trim() });
+        setEditing(false); setDone(true);
+      } catch (err) {
+        setError(writeError(err));
+      } finally {
+        setBusy(false);
+      }
+    });
   };
   return (
-    <form onSubmit={submit} aria-label="Write a review" className="space-y-2 rounded-xl border bg-card p-3">
+    <form onSubmit={submit} aria-label={mine ? "Edit your review" : "Write a review"} className="space-y-2 rounded-xl border bg-card p-3">
       <StarInput value={rating} onChange={setRating} />
       <label className="block text-sm font-medium">Review (optional)
         <textarea value={body} onChange={(e) => setBody(e.target.value)} maxLength={FEEDBACK_MAX_CHARS} rows={3} className="mt-1 block w-full rounded-md border border-input bg-background p-3 text-sm font-normal" />
       </label>
-      <p className="text-xs text-muted-foreground" aria-live="polite">{body.length}/{FEEDBACK_MAX_CHARS}</p>
+      <p className="text-xs text-muted-foreground" aria-live={nearLimit(body.length) ? "polite" : "off"}>{body.length}/{FEEDBACK_MAX_CHARS}</p>
+      {!mine && <p className="text-xs text-muted-foreground">Posting replaces any review you already left on this bot.</p>}
       {error && <p role="alert" className="flex items-center gap-2 text-sm text-danger"><Icons.error aria-hidden className="size-4 shrink-0" />{error}</p>}
       <div className="flex gap-2">
         <button type="submit" disabled={busy} className={cn(btn, "bg-primary text-primary-foreground disabled:opacity-60")}><Icons.send aria-hidden className="size-4" />{busy ? "Saving…" : mine ? "Update review" : "Post review"}</button>
-        {mine && <button type="button" onClick={() => setEditing(false)} className={btn}>Cancel</button>}
+        {mine && <button type="button" onClick={() => { setEditing(false); setError(null); }} className={btn}>Cancel</button>}
       </div>
     </form>
   );

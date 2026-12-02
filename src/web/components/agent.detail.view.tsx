@@ -16,7 +16,7 @@ export interface DetailExtras { reviews: Review[]; comments: Comment[]; hirers: 
 const H2 = "mb-2 text-base font-semibold";
 
 /** Agent detail layout (presentational: data in, markup out). */
-export function AgentDetailView({ agent, extras, marketUrl, me = null }: { agent: AgentDetail; extras: DetailExtras; marketUrl: string; me?: Me | null }) {
+export function AgentDetailView({ agent, extras, marketUrl, me = null, canWrite = true }: { agent: AgentDetail; extras: DetailExtras; marketUrl: string; me?: Me | null; canWrite?: boolean }) {
   const [rating, setRating] = useState(agent.rating); // refreshed from the API after a review
   return (
     <article className="grid gap-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_20rem]">
@@ -74,7 +74,7 @@ export function AgentDetailView({ agent, extras, marketUrl, me = null }: { agent
           <VersionList versions={agent.versions} />
         </section>
 
-        <FeedbackSections agentId={agent.id} authorHandle={agent.author.handle} me={me} reviews={extras.reviews} comments={extras.comments} onRating={setRating} />
+        <FeedbackSections agentId={agent.id} authorHandle={agent.author.handle} me={me} reviews={extras.reviews} comments={extras.comments} onRating={setRating} canWrite={canWrite} />
       </div>
 
       <aside className="min-w-0 space-y-4">

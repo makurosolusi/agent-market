@@ -27,3 +27,13 @@ export function writeError(e: unknown): string {
   if (e.status === 429) return `${e.message} Please wait a bit and try again.`;
   return e.message;
 }
+
+/** Counter text is announced only when the draft nears the limit, so screen readers are not read every keystroke. */
+export const nearLimit = (len: number) => len >= FEEDBACK_MAX_CHARS * 0.9;
+
+/** Runs `fn` unless one run is still pending on the same lock (double-click / Enter-twice guard, safe before React re-renders). */
+export async function runLocked(lock: { busy: boolean }, fn: () => Promise<void>): Promise<void> {
+  if (lock.busy) return;
+  lock.busy = true;
+  try { await fn(); } finally { lock.busy = false; }
+}
