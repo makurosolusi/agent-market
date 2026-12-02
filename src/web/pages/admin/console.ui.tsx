@@ -1,6 +1,6 @@
 /** Small building blocks of the /admin and /dev console: modal and side sheet, row menu, toasts, badges, tooltip, switch, skeletons. */
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
-import { CircleAlert, CircleCheck, MoreHorizontal, X } from "lucide-react";
+import { Icons, NOTICE_ICON } from "@/lib/icons.ts";
 import { cn } from "@/lib/cn.ts";
 
 export const BTN_SM = "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md border px-3 text-sm font-medium hover:bg-surface-hover disabled:opacity-50 aria-disabled:opacity-50";
@@ -36,7 +36,7 @@ export function SheetHeader({ title, sub, onClose }: { title: ReactNode; sub?: R
   return (
     <div className="sticky top-0 z-10 flex items-start gap-3 border-b bg-card px-5 py-4">
       <div className="min-w-0 flex-1"><h2 className="text-lg font-semibold break-words">{title}</h2>{sub && <div className="text-sm text-muted-foreground">{sub}</div>}</div>
-      <button type="button" onClick={onClose} aria-label="Close" className={ICON_BTN}><X aria-hidden className="size-4" /></button>
+      <button type="button" onClick={onClose} aria-label="Close" className={ICON_BTN}><Icons.close aria-hidden className="size-4" /></button>
     </div>
   );
 }
@@ -71,7 +71,7 @@ export function ActionMenu({ label, items }: { label: string; items: MenuItem[] 
   return (
     <div ref={box} className="relative" onKeyDown={onKey} onClick={(e) => e.stopPropagation()}>
       <button ref={button} type="button" aria-haspopup="menu" aria-expanded={open} aria-label={label} onClick={() => setOpen((o) => !o)} className={ICON_BTN}>
-        <MoreHorizontal aria-hidden className="size-4" />
+        <Icons.more aria-hidden className="size-4" />
       </button>
       {open && (
         <div role="menu" aria-label={label} className="absolute right-0 z-30 mt-1 w-60 rounded-lg border bg-card p-1 shadow-lg">
@@ -156,9 +156,9 @@ export function Toaster() {
     <div aria-live="polite" className="pointer-events-none fixed right-4 bottom-4 left-4 z-50 flex flex-col items-end gap-2 sm:left-auto">
       {list.map((t) => (
         <div key={t.id} role={t.ok ? "status" : "alert"} className={cn("pointer-events-auto flex w-full max-w-sm items-start gap-2 rounded-lg border bg-card p-3 text-sm shadow-lg", !t.ok && "border-danger/40")}>
-          {t.ok ? <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-ok" /> : <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-danger" />}
+          {t.ok ? <NOTICE_ICON.ok aria-hidden className="mt-0.5 size-4 shrink-0 text-ok" /> : <NOTICE_ICON.error aria-hidden className="mt-0.5 size-4 shrink-0 text-danger" />}
           <p className="min-w-0 flex-1 break-words">{t.text}</p>
-          <button type="button" onClick={() => dismissToast(t.id)} aria-label="Dismiss" className="-m-1 inline-flex size-7 items-center justify-center rounded hover:bg-surface-hover"><X aria-hidden className="size-3.5" /></button>
+          <button type="button" onClick={() => dismissToast(t.id)} aria-label="Dismiss" className="-m-1 inline-flex size-7 items-center justify-center rounded hover:bg-surface-hover"><Icons.close aria-hidden className="size-3.5" /></button>
         </div>
       ))}
     </div>

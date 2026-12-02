@@ -1,4 +1,3 @@
-import { useState } from "react";
 import { approveItem, listLog, listQueue, listReports, rejectItem, resolveReport, type Cursor, type Me } from "@/lib/account.client.ts";
 import { useAsync } from "@/lib/use.async.ts";
 import { isSuperAdmin } from "@/components/require.role.tsx";
@@ -7,13 +6,12 @@ import { ErrorState, StatusPage } from "@/components/state.views.tsx";
 import { SettingsPage } from "@/pages/settings.page.tsx";
 import { CategoriesPanel, FeaturedPanel } from "./catalog.panels.tsx";
 import { usePaged } from "./staff.client.ts";
-import { LoadMore, Notice, Skeleton, StaffLayout, type NavItem } from "./staff.layout.tsx";
+import { LoadMore } from "./staff.layout.tsx";
+import { ADMIN_NAV, ConsoleShell } from "./console.shell.tsx";
+import { SkeletonRows, toast, toastError } from "./console.ui.tsx";
+import { Icons } from "@/lib/icons.ts";
 
-export const ADMIN_NAV: NavItem[] = [
-  { href: "/admin", label: "Overview" }, { href: "/admin/queue", label: "Review queue" }, { href: "/admin/reports", label: "Reports" },
-  { href: "/admin/audit", label: "Audit log" }, { href: "/admin/featured", label: "Featured" }, { href: "/admin/categories", label: "Categories" },
-  { href: "/admin/settings", label: "Settings" },
-];
+export { ADMIN_NAV };
 
 function Overview() {
   const counts = useAsync(async () => {
@@ -21,13 +19,19 @@ function Overview() {
     const n = (p: Cursor<unknown> | null) => `${p?.items.length ?? 0}${p?.nextCursor ? "+" : ""}`;
     return { queue: n(q), reports: n(r) };
   }, "overview");
-  if (counts.state === "loading") return <Skeleton />;
+  if (counts.state === "loading") return <div role="status" aria-label="Loading" className="grid gap-3 sm:grid-cols-2"><div className="h-28 animate-pulse rounded-xl border bg-muted" /><div className="h-28 animate-pulse rounded-xl border bg-muted" /></div>;
   if (counts.state === "error") return <ErrorState message={counts.error.message} />;
-  const card = "block min-h-11 rounded-xl border bg-card p-4 hover:bg-surface-hover";
+  const card = "group flex min-h-11 flex-col gap-2 rounded-xl border bg-card p-5 hover:bg-surface-hover";
+  const Stat = ({ href, n, label, Icon }: { href: string; n: string; label: string; Icon: typeof Icons.review }) => (
+    <a href={href} className={card}>
+      <span className="flex items-center justify-between text-sm text-muted-foreground"><span className="flex items-center gap-2"><Icon aria-hidden className="size-4" />{label}</span><Icons.next aria-hidden className="size-4 opacity-0 transition group-hover:opacity-100" /></span>
+      <span className="text-3xl font-semibold tabular-nums">{n}</span>
+    </a>
+  );
   return (
     <div className="grid gap-3 sm:grid-cols-2">
-      <a href="/admin/queue" className={card}><p className="text-3xl font-semibold">{counts.data.queue}</p><p className="text-sm text-muted-foreground">versions waiting for review</p></a>
-      <a href="/admin/reports" className={card}><p className="text-3xl font-semibold">{counts.data.reports}</p><p className="text-sm text-muted-foreground">open reports</p></a>
+      <Stat href="/admin/queue" n={counts.data.queue} label="Versions waiting for review" Icon={Icons.review} />
+      <Stat href="/admin/reports" n={counts.data.reports} label="Open reports" Icon={Icons.report} />
     </div>
   );
 }
@@ -37,17 +41,14 @@ const LOADERS = { queue: listQueue, reports: listReports, audit: listLog } as co
 /** Review queue, reports or the audit log, paged with "Load more"; actions reload the list. */
 function ModerationList({ what }: { what: keyof typeof LOADERS }) {
   const list = usePaged<unknown>((c) => LOADERS[what](c).then((p) => p!), what);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const act = (f: () => Promise<unknown>, done: string) => {
-    setMsg(null);
-    f().then(() => { setMsg({ ok: true, text: done }); list.reload(); }, (e: Error) => setMsg({ ok: false, text: e.message }));
+    f().then(() => { toast(done); list.reload(); }, toastError);
   };
-  if (list.first.state === "loading") return <Skeleton />;
+  if (list.first.state === "loading") return <SkeletonRows />;
   if (list.first.state === "error") return <ErrorState message={list.first.error.message} onRetry={list.reload} />;
   const items = list.items as never[];
   return (
     <>
-      <Notice msg={msg} />
       {what === "queue" && <QueuePanel items={items} onApprove={(id) => act(() => approveItem(id), "Approved.")} onReject={(id, r) => act(() => rejectItem(id, r), "Rejected.")} />}
       {what === "reports" && <ReportsPanel items={items} onResolve={(id, o) => act(() => resolveReport(id, o), o === "actioned" ? "Marked actioned." : "Dismissed.")} />}
       {what === "audit" && <LogPanel items={items} />}
@@ -69,10 +70,6 @@ export function AdminPage({ path, me }: { path: string; me: Me | null }) {
     "/admin/categories": <CategoriesPanel />,
     "/admin/settings": <SettingsPage canEditSignIn={isSuperAdmin(me)} />,
   }[path];
-  return (
-    <StaffLayout title="Admin" items={ADMIN_NAV} current={path}>
-      {path !== "/admin/settings" && <h1 className="text-2xl font-semibold">{item.label}</h1>}
-      {body}
-    </StaffLayout>
-  );
+  // Settings renders its own heading and save bar.
+  return <ConsoleShell me={me} current={path} header={path !== "/admin/settings"}>{body}</ConsoleShell>;
 }

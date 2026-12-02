@@ -1,7 +1,7 @@
 import {
   Activity, Flag as ReportFlag, SendHorizontal, ArrowLeft, ArrowRight, Archive, ArchiveRestore, ArrowDown, ArrowUp, Ban, ChevronsUpDown, CircleAlert, CircleCheck, Clock, Copy, Download, Ellipsis, Eye, EyeOff, FilePen,
   Hammer, Inbox, Info, KeyRound, LayoutDashboard, ListChecks, Lock, LogIn, LogOut, Flag, Handshake, History, Pencil, RotateCw, ScrollText, Star, Tags, ToggleRight, Users, ListOrdered, Sparkles, Wrench, FileText, ClipboardCheck, Bot, Plus, Search, ChevronDown, X, Rocket, Save, Settings, Share2, Shield, ShieldAlert, ShieldCheck, Smile, SquareTerminal, Store,
-  Trash2, TriangleAlert, User,
+  Trash2, TriangleAlert, User, UserPlus,
   type LucideIcon,
 } from "lucide-react";
 import type { RiskLevel } from "@/lib/tool.risk.ts";
@@ -51,7 +51,7 @@ export const PROFILE_TAB_ICON: Record<string, LucideIcon> = {
 export const STAFF_NAV_ICON: Record<string, LucideIcon> = {
   "/admin": LayoutDashboard, "/admin/queue": ListChecks, "/admin/reports": Flag, "/admin/audit": History, "/admin/featured": Star,
   "/admin/categories": Tags, "/admin/settings": Settings,
-  "/dev/users": Users, "/dev/logs": ScrollText, "/dev/system": Activity, "/dev/flags": ToggleRight,
+  "/dev/users": Users, "/dev/team": UserPlus, "/dev/logs": ScrollText, "/dev/system": Activity, "/dev/flags": ToggleRight,
 };
 
 /** Icon per builder step. */
