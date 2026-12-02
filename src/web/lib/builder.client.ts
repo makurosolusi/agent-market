@@ -1,0 +1,36 @@
+import type { Draft } from "../../builder/builder.service.ts";
+import { MarketError } from "./market.client.ts";
+
+export interface LintReport { ok: boolean; issues: { code: string; message: string; line?: number }[]; scan: { verdict: string; findings: { rule: string; line: number; message: string; severity: string }[] }; quality: number | null }
+
+/** POSTs JSON to the market (session cookie); throws MarketError with the API's code and message. */
+async function postJson<T>(path: string, body: unknown, init: RequestInit = {}): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), ...init });
+  } catch (cause) {
+    throw new MarketError(0, "network", `Could not reach the market (${path}): ${(cause as Error).message}`);
+  }
+  const j = await res.json().catch(() => null);
+  if (!res.ok) throw new MarketError(res.status, j?.error?.code ?? "http_error", j?.error?.message ?? `The market answered ${res.status} for ${path}`);
+  return j as T;
+}
+
+export const requestDraft = (goal: string, hints: string) => postJson<{ draft: Draft; findings: LintReport }>("/v1/builder/draft", { goal, kind: "worker", hints: hints || undefined });
+export const lintAgentMd = (agentMd: string, license: string) => postJson<LintReport>("/v1/publish/lint", { agentMd, meta: { license } });
+
+export interface Listing { slug: string; title: string; summary: string; category: string; tags: string[]; license: string; iconKind: "curated" | "png"; iconRef: string }
+/** Creates the listing, then publishes version 1.0.0; returns the API status of the version ("listed" or "review"). */
+export async function publishNew(l: Listing, agentMd: string): Promise<{ id: string; status: string }> {
+  const created = await postJson<{ id: string }>("/v1/agents", l);
+  const v = await postJson<{ status: string }>(`/v1/agents/${created.id}/versions`, { agentMd, version: "1.0.0", changelog: "Initial version", meta: { license: l.license } });
+  return { id: created.id, status: v.status };
+}
+
+/** Uploads a PNG; the server sanitises it and answers with the icon_ref (sha256). */
+export async function uploadIcon(file: File): Promise<string> {
+  const res = await fetch("/v1/icons", { method: "POST", headers: { "content-type": "image/png" }, body: file });
+  const j = await res.json().catch(() => null);
+  if (!res.ok) throw new MarketError(res.status, j?.error?.code ?? "http_error", j?.error?.message ?? `Upload failed (${res.status})`);
+  return j.iconRef as string;
+}
