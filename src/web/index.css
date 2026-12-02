@@ -1,0 +1,107 @@
+/* Design tokens, same names and feel as claude-manager's dashboard (shadcn names). Light on :root, dark when the OS
+   prefers it unless the user chose light, and an explicit [data-theme="dark"] (set before paint by index.html).
+   The dark block is written twice because CSS cannot share one rule body between a media query and a selector. */
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, monospace;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-brand: var(--brand);
+  --color-surface-hover: var(--surface-hover);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-danger: var(--danger);
+  --color-ok-bg: var(--ok-bg);
+  --color-warn-bg: var(--warn-bg);
+  --color-danger-bg: var(--danger-bg);
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 12px;
+}
+
+:root {
+  color-scheme: light;
+  --background: oklch(0.99 0 0);
+  --foreground: oklch(0.17 0 0);
+  --card: oklch(1 0 0);
+  --surface-hover: oklch(0.965 0 0);
+  --muted: oklch(0.965 0 0);
+  --muted-foreground: oklch(0.45 0 0);
+  --border: oklch(0 0 0 / 9%);
+  --input: oklch(0 0 0 / 46%);
+  --primary: oklch(0.17 0 0);
+  --primary-foreground: oklch(0.99 0 0);
+  --brand: oklch(0.53 0.19 255);
+  --ring: var(--brand);
+  --ok: #036639;      --ok-bg: #e5faeb;
+  --warn: #734c02;    --warn-bg: #fff1df;
+  --danger: #932b27;  --danger-bg: #fef0ee;
+  --bot-screen: #0b1220;
+  --bot-eye: #e6f4ff;
+  --bot-ink: #0f172a;
+  --bot-acc: #f8fafc;
+  /* Curated icon colours (ICON_COLORS in src/contract): head/tile colour per name. */
+  --ic-slate: #64748b; --ic-red: #dc2626; --ic-orange: #ea580c; --ic-amber: #b87a00; --ic-lime: #4d7c0f; --ic-green: #16a34a;
+  --ic-teal: #0d9488; --ic-cyan: #0891b2; --ic-blue: #2563eb; --ic-indigo: #4f46e5; --ic-violet: #7544cd; --ic-pink: #db2777;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --background: oklch(0.145 0 0);
+    --foreground: oklch(0.97 0 0);
+    --card: oklch(0.175 0 0);
+    --surface-hover: oklch(0.21 0 0);
+    --muted: oklch(0.21 0 0);
+    --muted-foreground: oklch(0.72 0 0);
+    --border: oklch(1 0 0 / 9%);
+    --input: oklch(1 0 0 / 38%);
+    --primary: oklch(0.97 0 0);
+    --primary-foreground: oklch(0.17 0 0);
+    --brand: oklch(0.7 0.15 245);
+    --ok: #98e2b1;     --ok-bg: #092917;
+    --warn: #f4c582;   --warn-bg: #2f1e02;
+    --danger: #febab2; --danger-bg: #361714;
+    --ic-slate: #94a3b8; --ic-red: #f87171; --ic-orange: #fb923c; --ic-amber: #fbbf24; --ic-lime: #a3e635; --ic-green: #4ade80;
+    --ic-teal: #2dd4bf; --ic-cyan: #22d3ee; --ic-blue: #60a5fa; --ic-indigo: #818cf8; --ic-violet: #a78bfa; --ic-pink: #f472b6;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.97 0 0);
+  --card: oklch(0.175 0 0);
+  --surface-hover: oklch(0.21 0 0);
+  --muted: oklch(0.21 0 0);
+  --muted-foreground: oklch(0.72 0 0);
+  --border: oklch(1 0 0 / 9%);
+  --input: oklch(1 0 0 / 38%);
+  --primary: oklch(0.97 0 0);
+  --primary-foreground: oklch(0.17 0 0);
+  --brand: oklch(0.7 0.15 245);
+  --ok: #98e2b1;     --ok-bg: #092917;
+  --warn: #f4c582;   --warn-bg: #2f1e02;
+  --danger: #febab2; --danger-bg: #361714;
+  --ic-slate: #94a3b8; --ic-red: #f87171; --ic-orange: #fb923c; --ic-amber: #fbbf24; --ic-lime: #a3e635; --ic-green: #4ade80;
+  --ic-teal: #2dd4bf; --ic-cyan: #22d3ee; --ic-blue: #60a5fa; --ic-indigo: #818cf8; --ic-violet: #a78bfa; --ic-pink: #f472b6;
+}
+
+@layer base {
+  * { border-color: var(--border); }
+  html { overflow-x: hidden; }
+  body { background: var(--background); color: var(--foreground); font-family: var(--font-sans); -webkit-text-size-adjust: 100%; }
+  :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+}
