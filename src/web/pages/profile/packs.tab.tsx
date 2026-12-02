@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Icons, STATUS_ICON } from "@/lib/icons.ts";
 import { compactCount, relativeTime } from "@/lib/format.ts";
-import { deletePack, listMyPacks, setPackListed, type MyPack, type PackStatus } from "@/lib/packs.client.ts";
+import { listMyPacks, removePack, setPackListed, type MyPack, type PackStatus } from "@/lib/packs.client.ts";
 import { packHref, pathHref } from "@/lib/path.route.ts";
 import { useAsync } from "@/lib/use.async.ts";
 import { cn } from "@/lib/cn.ts";
@@ -59,7 +59,7 @@ export function PacksTab() {
   const onList = (p: MyPack) => run(setPackListed(p.id, p.status !== "listed"), p.status === "listed" ? `${p.name} unlisted` : `${p.name} listed`);
   const onDelete = (p: MyPack) => setConfirm({
     title: `Delete ${p.name}?`, body: "It leaves the market. Bots already hired from it keep working; the bots themselves are not touched.",
-    typeToConfirm: p.id.split("/")[1] ?? p.id, danger: true, confirmLabel: "Delete division", onConfirm: () => run(deletePack(p.id, p.id.split("/")[1] ?? p.id), `${p.name} deleted`),
+    typeToConfirm: p.id.split("/")[1] ?? p.id, danger: true, confirmLabel: "Delete division", onConfirm: () => run(removePack(p.id), `${p.name} deleted`),
   });
 
   return (

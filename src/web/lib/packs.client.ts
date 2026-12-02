@@ -32,11 +32,14 @@ export async function getPack(id: string): Promise<PackDetail> {
   return parsePackDetail(await sendJson("GET", `/v1/packs/${id}`));
 }
 
-/** `GET /v1/me/packs`: the signed-in user's packs with their listing status. */
+/** `GET /v1/me/packs`: items carry `status` (listed|unlisted) and `withdrawn` (a member needs replacing); a withdrawn pack shows as "withdrawn". */
 export async function listMyPacks(): Promise<MyPack[]> {
-  const raw = need(await sendJson<{ items?: { status?: string }[] }>("GET", "/v1/me/packs"), "/v1/me/packs");
+  const raw = need(await sendJson<{ items?: { status?: string; withdrawn?: boolean }[] }>("GET", "/v1/me/packs"), "/v1/me/packs");
   const items = parsePackList({ items: raw.items ?? [], nextCursor: null }, "myPacks").items;
-  return items.map((p, i) => ({ ...p, status: raw.items?.[i]?.status === "unlisted" ? "unlisted" : raw.items?.[i]?.status === "withdrawn" ? "withdrawn" : "listed" }));
+  return items.map((p, i) => {
+    const r = raw.items?.[i];
+    return { ...p, status: r?.withdrawn ? "withdrawn" : r?.status === "unlisted" ? "unlisted" : "listed" };
+  });
 }
 
 /** `POST /v1/packs`: publishes version 1 or a new version of an existing slug; resolves to the pack id. */
@@ -48,5 +51,5 @@ export async function publishPack(authorHandle: string, body: PublishPackBody): 
 /** `PATCH /v1/packs/{author}/{slug}`: list or unlist (author only). */
 export const setPackListed = (id: string, listed: boolean) => sendJson("PATCH", `/v1/packs/${id}`, { status: listed ? "listed" : "unlisted" });
 
-/** `DELETE /v1/packs/{author}/{slug}`; the API wants the slug typed back as `confirm`. */
-export const deletePack = (id: string, confirm: string) => sendJson("DELETE", `/v1/packs/${id}`, { confirm });
+/** Removes a pack from the market: `PATCH /v1/packs/{author}/{slug}` with status "removed" (the API has no DELETE). */
+export const removePack = (id: string) => sendJson("PATCH", `/v1/packs/${id}`, { status: "removed" });

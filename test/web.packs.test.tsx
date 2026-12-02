@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { parsePackDetail, parsePackList } from "../src/contract/contract.pack.validate.ts";
 import type { PackDetail, PackMemberView } from "../src/contract/contract.pack.ts";
@@ -9,7 +9,8 @@ import { PackRoster } from "../src/web/components/pack.roster.tsx";
 import { PacksPage } from "../src/web/pages/packs.page.tsx";
 import { PackBuildForm } from "../src/web/pages/pack.build.page.tsx";
 import { PackRow } from "../src/web/pages/profile/packs.tab.tsx";
-import { addMember, emptyPackForm, packFindings, slugFromName, type DraftMember } from "../src/web/lib/packs.form.ts";
+import { addMember, emptyPackForm, packFindings, publishBody, slugFromName, type DraftMember } from "../src/web/lib/packs.form.ts";
+import { listMyPacks, publishPack, removePack, setPackListed } from "../src/web/lib/packs.client.ts";
 import type { Me } from "../src/web/lib/account.client.ts";
 import { packHref } from "../src/web/lib/path.route.ts";
 
@@ -101,5 +102,36 @@ describe("browse and manage", () => {
     expect(row("unlisted")).toContain("Unlisted");
     expect(row("withdrawn")).not.toMatch(/>(Un)?[Ll]ist</);
     expect(row("withdrawn")).toContain("Withdrawn");
+  });
+});
+
+describe("pack client against the API", () => {
+  const real = globalThis.fetch;
+  const seen: { method: string; path: string; body: unknown }[] = [];
+  const stub = (res: () => Response) => { globalThis.fetch = (async (path: string, init: RequestInit) => { seen.push({ method: init.method!, path, body: init.body && JSON.parse(String(init.body)) }); return res(); }) as typeof fetch; };
+  afterEach(() => { globalThis.fetch = real; seen.length = 0; });
+
+  test("removing a pack is PATCH status removed (there is no DELETE route)", async () => {
+    stub(() => new Response(null, { status: 204 }));
+    await removePack("acme/team");
+    expect(seen).toEqual([{ method: "PATCH", path: "/v1/packs/acme/team", body: { status: "removed" } }]);
+  });
+  test("list and unlist PATCH the listed/unlisted status", async () => {
+    stub(() => new Response(null, { status: 204 }));
+    await setPackListed("acme/team", false);
+    await setPackListed("acme/team", true);
+    expect(seen.map((s) => s.body)).toEqual([{ status: "unlisted" }, { status: "listed" }]);
+  });
+  test("my packs: the API's withdrawn flag becomes the withdrawn status; status stays listed or unlisted", async () => {
+    const [p] = parsePackList(await fixture("packs.json")).items;
+    stub(() => Response.json({ items: [{ ...p, status: "listed", withdrawn: false }, { ...p, status: "unlisted", withdrawn: false }, { ...p, status: "listed", withdrawn: true }] }));
+    expect((await listMyPacks()).map((x) => x.status)).toEqual(["listed", "unlisted", "withdrawn"]);
+    expect(seen[0]).toMatchObject({ method: "GET", path: "/v1/me/packs" });
+  });
+  test("publishing POSTs the form body and resolves to the id the API returns", async () => {
+    stub(() => Response.json({ id: "acme/team", version: "1.0.0", status: "listed", warnings: [] }, { status: 201 }));
+    const body = publishBody({ ...emptyPackForm(), slug: "team", name: "Team", purpose: "p", version: "1.0.0", members: [member(1)] });
+    expect(await publishPack("acme", body)).toBe("acme/team");
+    expect(seen[0]).toMatchObject({ method: "POST", path: "/v1/packs", body: { slug: "team", members: [{ id: "acme/bot-1", version: "1.0.0" }] } });
   });
 });

@@ -1,5 +1,6 @@
 /** Pack writes and the owner's list: POST /v1/packs (create or new version), PATCH /v1/packs/{a}/{s}, GET /v1/me/packs. Same auth as bot publish. */
 import { csrfBlocked, requireAuth } from "../auth/auth.guard.ts";
+import { isAdmin, type Role } from "../auth/roles.ts";
 import { ContractError, KEBAB, obj, oneOf, str } from "../contract/contract.check.ts";
 import { PACK_NAME_MAX, PACK_PURPOSE_MAX, PACK_RULES_MAX } from "../contract/contract.pack.ts";
 import { getPack, logModeration, myPacks, setPackStatus, updatePackListing, type PackStatus } from "../db/index.ts";
@@ -18,7 +19,7 @@ const tagsOf = (v: unknown): string[] => {
   return v.map((x, i) => str(x, `tags[${i}]`, { max: 32, pattern: KEBAB }));
 };
 
-/** Routes: POST /v1/packs and PATCH /v1/packs/{a}/{s} (author only). Returns null for any other path or method. */
+/** Routes: POST /v1/packs and PATCH /v1/packs/{a}/{s} (author, or an admin for status only). Returns null for any other path or method. */
 export async function handlePacks(req: Request, d: PublishDeps): Promise<Response | null> {
   const path = new URL(req.url).pathname;
   const pm = req.method === "PATCH" ? PACK_PATH.exec(path) : null;
@@ -39,7 +40,7 @@ export async function handlePacks(req: Request, d: PublishDeps): Promise<Respons
   }
 }
 
-type User = { id: number; handle: string };
+type User = { id: number; handle: string; role: Role };
 
 async function postPack(d: PublishDeps, user: User, b: Record<string, unknown>): Promise<Response> {
   if (!Array.isArray(b.members)) throw new ContractError("members", "members must be a list");
@@ -61,8 +62,12 @@ async function postPack(d: PublishDeps, user: User, b: Record<string, unknown>):
 
 function patchPack(d: PublishDeps, user: User, author: string, slug: string, b: Record<string, unknown>): Response {
   const pack = getPack(d.db, author, slug);
-  if (!pack || pack.status === "removed") return fail(404, "not_found", `No pack ${author}/${slug}`);
-  if (pack.authorId !== user.id) return fail(403, "forbidden", "Only the author can edit the pack");
+  const staff = isAdmin(user);
+  if (!pack || (pack.status === "removed" && !staff)) return fail(404, "not_found", `No pack ${author}/${slug}`);
+  const owner = pack.authorId === user.id;
+  if (!owner && !staff) return fail(403, "forbidden", "Only the author can edit the pack");
+  // Admins moderate (list, unlist, remove, relist) but never rewrite someone else's listing.
+  if (!owner && (b.category !== undefined || b.tags !== undefined)) return fail(403, "forbidden", "Admins can change a pack's status only");
   const status = b.status === undefined ? undefined : oneOf(b.status, "status", STATUSES);
   const listing = { category: b.category === undefined ? undefined : category(b.category), tags: b.tags === undefined ? undefined : tagsOf(b.tags) };
   if (listing.category || listing.tags) updatePackListing(d.db, pack.id, listing);
