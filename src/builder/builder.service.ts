@@ -32,7 +32,19 @@ export interface Draft {
 }
 export interface DraftResult { draft: Draft; lint: LintResult; scan: ScanResult; inputTokens: number; outputTokens: number; usd: number }
 
-export class ModelError extends Error {}
+/** `reason` is safe to show the author (provider's own words, key redacted); `message` is for the server log. */
+export class ModelError extends Error {
+  constructor(message: string, readonly reason = "") { super(message); }
+}
+
+const REASON_MAX = 200;
+
+/** The provider's error text from a failed response ("error.message"), with the API key scrubbed and length capped. */
+async function providerReason(res: Response, key: string): Promise<string> {
+  const j = (await res.json().catch(() => null)) as { error?: { message?: unknown } } | null;
+  const m = typeof j?.error?.message === "string" ? j.error.message : "";
+  return (key ? m.split(key).join("***") : m).slice(0, REASON_MAX).replace(/[.\s]+$/, "");
+}
 
 const s = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
 
@@ -64,25 +76,32 @@ export function buildAgentMd(name: string, description: string, tools: string[],
 
 /** Calls the model once and lints + scans the result. Throws ModelError when the API fails or returns no usable draft. */
 export async function generateDraft(c: BuilderConfig, doFetch: FetchLike, goal: string, hints?: string): Promise<DraftResult> {
+  // No forced tool_choice: Sonnet 5.5 and Opus 5.5 answer 400 "tool_choice: type tool and any are not supported for this model"
+  // (verified against the owner's proxy 2026-12-02). With a single tool, "auto" plus the prompt's "Call submit_draft" is enough.
+  const init: RequestInit = {
+    method: "POST",
+    headers: modelHeaders(c),
+    body: JSON.stringify({
+      model: c.model, max_tokens: c.maxOutputTokens, system: SYSTEM_PROMPT,
+      tools: [{ name: DRAFT_TOOL, description: "Submit the drafted agent", input_schema: DRAFT_SCHEMA }],
+      tool_choice: { type: "auto" },
+      messages: [{ role: "user", content: userTurn(goal, hints) }],
+    }),
+  };
   let res: Response;
   try {
-    res = await doFetch(c.apiUrl, {
-      method: "POST",
-      headers: modelHeaders(c),
-      body: JSON.stringify({
-        model: c.model, max_tokens: c.maxOutputTokens, system: SYSTEM_PROMPT,
-        tools: [{ name: DRAFT_TOOL, description: "Submit the drafted agent", input_schema: DRAFT_SCHEMA }],
-        tool_choice: { type: "tool", name: DRAFT_TOOL },
-        messages: [{ role: "user", content: userTurn(goal, hints) }],
-      }),
-    });
+    // One retry: proxies sometimes drop an idle keep-alive socket ("The socket connection was closed unexpectedly").
+    res = await doFetch(c.apiUrl, init).catch(() => doFetch(c.apiUrl, init));
   } catch (cause) {
-    throw new ModelError(`model request failed: ${(cause as Error).message}`);
+    throw new ModelError(`model request failed: ${(cause as Error).message}`, "The AI provider could not be reached; try again in a moment");
   }
-  if (!res.ok) throw new ModelError(`model API answered ${res.status}`);
+  if (!res.ok) {
+    const why = await providerReason(res, c.apiKey);
+    throw new ModelError(`model API answered ${res.status}${why ? `: ${why}` : ""}`, `The AI provider rejected the request (${res.status})${why ? `: ${why}` : ""}. An admin can pick another model in Admin → Settings`);
+  }
   const j = (await res.json()) as { content?: { type: string; input?: Record<string, unknown> }[]; usage?: { input_tokens?: number; output_tokens?: number } };
   const input = j.content?.find((b) => b.type === "tool_use")?.input;
-  if (!input) throw new ModelError("model returned no draft");
+  if (!input) throw new ModelError("model returned no draft", "The AI model answered without a draft; try again");
   const inputTokens = j.usage?.input_tokens ?? 0, outputTokens = j.usage?.output_tokens ?? 0;
   const draft = normaliseDraft(input);
   return {

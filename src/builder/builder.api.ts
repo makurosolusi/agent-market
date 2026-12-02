@@ -59,7 +59,7 @@ export async function handleBuilder(req: Request, d: BuilderDeps): Promise<Respo
     refundDraft(d.db, p.user.id, day);
     if (e instanceof ModelError) {
       console.error(`builder: draft for user ${p.user.id} failed: ${e.message}`);
-      return fail(502, "model_error", "The AI builder could not produce a draft; try again or use the manual editor");
+      return fail(502, "model_error", `${e.reason || "The AI builder could not produce a draft"}. You can also use the manual editor`);
     }
     throw e;
   }

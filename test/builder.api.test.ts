@@ -89,6 +89,33 @@ describe("builder", () => {
     expect(d.db.query("SELECT drafts FROM builder_usage").get()).toEqual({ drafts: 0 });
   });
 
+  test("does not force tool_choice (Sonnet/Opus 5.5 reject it with 400)", async () => {
+    await draft();
+    expect(seen!.body.tool_choice).toEqual({ type: "auto" });
+  });
+
+  test("a provider 400 shows its reason to the author, with the key redacted", async () => {
+    d.fetch = async () => Response.json({ error: { type: "invalid_request_error", message: "model: claude-x not found (key sk-test)." } }, { status: 400 });
+    const r = await draft();
+    expect(r.status).toBe(502);
+    const m = (await r.json()).error.message as string;
+    expect(m).toContain("rejected the request (400): model: claude-x not found (key ***)");
+    expect(m).toContain("Admin → Settings");
+    expect(m).not.toContain("sk-test");
+  });
+
+  test("a dropped socket is retried once; two drops give a plain 502", async () => {
+    const ok = stub();
+    let n = 0;
+    d.fetch = async (u, i) => { if (n++ === 0) throw new Error("The socket connection was closed unexpectedly"); return ok(u, i); };
+    expect((await draft()).status).toBe(200);
+    expect(n).toBe(2);
+    d.fetch = async () => { throw new Error("The socket connection was closed unexpectedly"); };
+    const r = await draft();
+    expect(r.status).toBe(502);
+    expect((await r.json()).error.message).toContain("could not be reached");
+  });
+
   test("goal is validated", async () => {
     expect((await draft("short")).status).toBe(400);
   });
