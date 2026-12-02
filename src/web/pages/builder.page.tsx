@@ -55,7 +55,7 @@ export function BuilderPage() {
         </label>
         <button disabled={busy} className="min-h-11 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground disabled:opacity-50">{busy && !d ? "Drafting…" : d ? "Draft again" : "Draft with AI"}</button>
       </form>
-      {err && (signIn ? <p role="alert">Please <a className="underline" href={LOGIN_PATH}>sign in with GitHub</a> to use the builder.</p> : <ErrorState message={err.message} />)}
+      {err && (signIn ? <p role="alert">Please <a className="underline" href={LOGIN_PATH}>sign in</a> to use the builder.</p> : <ErrorState message={err.message} />)}
 
       {d && (
         <section className="space-y-4" aria-label="Draft">

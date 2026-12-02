@@ -255,4 +255,9 @@ export const MIGRATIONS: string[] = [
   ALTER TABLE comments_new RENAME TO comments;
   CREATE INDEX IF NOT EXISTS comments_agent_idx ON comments (agent_id, id DESC);
   `,
+  `
+  -- Runtime settings set by the first-run wizard and the admin Settings page (env vars still override).
+  -- Holds secrets (AI key, GitHub secret, admin password hash): the server keeps the DB file at mode 0600.
+  CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+  `,
 ];

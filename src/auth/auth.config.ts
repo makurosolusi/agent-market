@@ -1,5 +1,6 @@
 export interface AuthConfig {
   origin: string; // public origin, no trailing slash; also the only accepted Origin
+  /** Empty when GitHub sign-in is not configured (the GitHub routes then answer 503). */
   githubClientId: string;
   githubClientSecret: string;
   sessionTtlMs: number;
@@ -8,7 +9,7 @@ export interface AuthConfig {
 const SESSION_TTL_DAYS = 30;
 const DAY_MS = 86_400_000;
 
-/** Reads auth settings from env; throws naming the missing variable. */
+/** Reads auth settings (env or the settings store); throws when PUBLIC_ORIGIN is missing. GitHub OAuth is optional. */
 export function loadAuthConfig(env: Record<string, string | undefined> = Bun.env): AuthConfig {
   const need = (k: string): string => {
     const v = env[k];
@@ -17,8 +18,8 @@ export function loadAuthConfig(env: Record<string, string | undefined> = Bun.env
   };
   return {
     origin: need("PUBLIC_ORIGIN").replace(/\/+$/, ""),
-    githubClientId: need("GITHUB_CLIENT_ID"),
-    githubClientSecret: need("GITHUB_CLIENT_SECRET"),
+    githubClientId: env.GITHUB_CLIENT_ID ?? "",
+    githubClientSecret: env.GITHUB_CLIENT_SECRET ?? "",
     sessionTtlMs: SESSION_TTL_DAYS * DAY_MS,
   };
 }

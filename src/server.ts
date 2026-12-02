@@ -1,15 +1,21 @@
-import { mkdirSync } from "node:fs";
+import { chmodSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import index from "./web/index.html";
 import { createApp, fetchHandler } from "./api/router.api.ts";
 import { loadBuilderConfig } from "./builder/builder.limits.ts";
 import { loadAuthConfig } from "./auth/auth.config.ts";
+import { randomId } from "./auth/auth.crypto.ts";
 import { tokenBucket } from "./auth/rate.limit.ts";
 import { openDb, sqliteAuthStore } from "./db/index.ts";
 import { startPruneJob } from "./jobs/downloads.prune.ts";
-import { loadSigner } from "./signing/key.store.ts";
+import { withFirstGithubAdmin } from "./settings/local.admin.ts";
+import { handleSetup } from "./settings/setup.api.ts";
+import { effectiveEnv, isSetUp } from "./settings/settings.store.ts";
+import { loadOrCreateSigner } from "./signing/key.store.ts";
 
+// Every setting has a default or lives in the settings table (first-run wizard at /setup); env vars only override.
 const DEFAULT_DB_PATH = "data/market.db";
+const SIGNING_KEY_FILE = "signing-key.json";
 const DEFAULT_PORT = 3000;
 const DEFAULT_MIN_CLIENT_VERSION = "3.0.0";
 const AUTH_BURST = 30;
@@ -19,10 +25,13 @@ const DAY_MS = 86_400_000;
 
 const env = Bun.env;
 const dbPath = env.MARKET_DB_PATH ?? DEFAULT_DB_PATH;
-mkdirSync(dirname(dbPath), { recursive: true });
+const dataDir = dirname(dbPath);
+process.umask(0o077); // the DB (settings table, incl. WAL) and the signing key hold secrets: owner-only files
+mkdirSync(dataDir, { recursive: true, mode: 0o700 });
 const db = openDb(dbPath);
-const store = sqliteAuthStore(db);
-const signer = await loadSigner(env);
+chmodSync(dbPath, 0o600); // also for a DB created before the umask existed
+const store = withFirstGithubAdmin(sqliteAuthStore(db), db);
+const signer = await loadOrCreateSigner(env, join(dataDir, SIGNING_KEY_FILE));
 startPruneJob(db);
 
 // ponytail: the IP-hash salt rotates by UTC day in memory; a restart also rotates it. Move to the jobs loop when it exists.
@@ -32,26 +41,50 @@ const ipSalt = (): string => {
   if (day !== salt.day) salt = { day, value: crypto.randomUUID() };
   return salt.value;
 };
+const authLimiter = tokenBucket(AUTH_BURST, AUTH_WINDOW_MS);
+const builderLimiter = tokenBucket(BUILDER_BURST, AUTH_WINDOW_MS);
 
-let auth = null;
-try {
-  auth = { cfg: loadAuthConfig(env), store, fetch: (u: string, i?: RequestInit) => fetch(u, i), limiter: tokenBucket(AUTH_BURST, AUTH_WINDOW_MS), ipSalt, now: Date.now };
-} catch (e) {
-  console.warn(`server: sign-in disabled (${(e as Error).message})`);
+/** Builds the API from the current settings; called at start and after the wizard or admin saves settings. */
+function buildApi() {
+  const cfg = effectiveEnv(db, env);
+  let auth = null;
+  if (isSetUp(db, env)) {
+    try {
+      auth = { cfg: loadAuthConfig(cfg), store, fetch: (u: string, i?: RequestInit) => fetch(u, i), limiter: authLimiter, ipSalt, now: Date.now };
+    } catch (e) {
+      console.warn(`server: sign-in disabled (${(e as Error).message})`);
+    }
+  }
+  const app = createApp({
+    db, signer, store, auth,
+    builder: loadBuilderConfig(cfg), builderLimiter, iconsDir: join(dataDir, "icons"),
+    info: { name: cfg.MARKET_NAME || "Agent Market", url: (cfg.PUBLIC_ORIGIN ?? `http://localhost:${env.PORT ?? DEFAULT_PORT}`).replace(/\/+$/, ""), minClientVersion: env.MARKET_MIN_CLIENT_VERSION ?? DEFAULT_MIN_CLIENT_VERSION },
+  });
+  return fetchHandler(app);
 }
 
-const app = createApp({
-  db, signer, store, auth,
-  builder: loadBuilderConfig(env), builderLimiter: tokenBucket(BUILDER_BURST, AUTH_WINDOW_MS), iconsDir: join(dirname(dbPath), "icons"),
-  info: { name: env.MARKET_NAME ?? "Agent Market", url: (env.PUBLIC_ORIGIN ?? `http://localhost:${env.PORT ?? DEFAULT_PORT}`).replace(/\/+$/, ""), minClientVersion: env.MARKET_MIN_CLIENT_VERSION ?? DEFAULT_MIN_CLIENT_VERSION },
+let api = buildApi();
+const setupToken = isSetUp(db, env) ? "" : randomId();
+type Srv = Parameters<typeof api>[1];
+const handle = async (req: Request, srv: Srv): Promise<Response> =>
+  (await handleSetup(req, srv.requestIP(req)?.address ?? "unknown", {
+    db, env, store, signer, setupToken, fetch: (u, i) => fetch(u, i), limiter: authLimiter, ipSalt, now: Date.now,
+    onChange: () => { api = buildApi(); server.reload({ routes: routes(), fetch: handle }); },
+  })) ?? api(req, srv);
+
+// Specific routes win over the "/*" web fallback (client-side routing of the web UI lives behind it).
+// Until set up, every page redirects to the wizard at /setup.
+const routes = () => ({
+  "/*": isSetUp(db, env) ? index : () => Response.redirect("/setup", 302),
+  "/setup": index,
+  "/v1/*": handle, "/auth/*": handle, "/.well-known/*": handle, "/assets/icons/*": handle,
 });
-const api = fetchHandler(app);
 
 const server = Bun.serve({
   port: Number(env.PORT ?? DEFAULT_PORT),
-  // Specific routes win over the "/*" web fallback (client-side routing of the web UI lives behind it).
-  routes: { "/*": index, "/v1/*": api, "/auth/*": api, "/.well-known/*": api, "/assets/icons/*": api },
-  fetch: api,
+  routes: routes(),
+  fetch: handle,
   development: env.NODE_ENV !== "production" && { hmr: true, console: true },
 });
 console.log(`agent-market listening on ${server.url}`);
+if (setupToken) console.log(`agent-market: not set up yet. Open ${new URL("/setup", server.url)} from this machine, or from elsewhere: ${new URL(`/setup?token=${setupToken}`, server.url)}`);

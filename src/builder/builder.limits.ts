@@ -5,6 +5,8 @@ export interface BuilderConfig {
   apiKey: string;
   model: string;
   apiUrl: string;
+  /** How the key is sent: Anthropic's `x-api-key` header, or `Authorization: Bearer` (common for proxies). */
+  authHeader: AuthHeader;
   userDailyDrafts: number;
   dailyUsdCap: number;
   maxOutputTokens: number;
@@ -15,16 +17,25 @@ export interface BuilderConfig {
 
 // Model id and list prices checked 2026-12-02 against https://platform.claude.com/docs/en/about-claude/models/overview
 // (Claude Sonnet 5.5: id `claude-sonnet-5-5`, $2 in / $10 out per MTok).
-const DEFAULT_MODEL = "claude-sonnet-5-5";
+export const DEFAULT_MODEL = "claude-sonnet-5-5";
+export const DEFAULT_BASE_URL = "https://api.anthropic.com";
+export type AuthHeader = "x-api-key" | "bearer";
+
+/** Messages endpoint under an Anthropic-compatible base URL (official API or a proxy). */
+export const messagesUrl = (baseUrl: string): string => `${baseUrl.replace(/\/+$/, "")}/v1/messages`;
 const num = (v: string | undefined, d: number): number => (v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : d);
 
-/** Reads builder settings; returns null when ANTHROPIC_API_KEY is unset (the builder then answers 503, the manual editor still works). */
+/**
+ * Reads builder settings (env or the settings store, see settingsStore.effectiveEnv); null when ANTHROPIC_API_KEY is unset
+ * (the builder then answers 503, the manual editor still works). BUILDER_API_URL (full URL) wins over BUILDER_BASE_URL.
+ */
 export function loadBuilderConfig(env: Record<string, string | undefined>): BuilderConfig | null {
   if (!env.ANTHROPIC_API_KEY) return null;
   return {
     apiKey: env.ANTHROPIC_API_KEY,
     model: env.BUILDER_MODEL || DEFAULT_MODEL,
-    apiUrl: env.BUILDER_API_URL || "https://api.anthropic.com/v1/messages",
+    apiUrl: env.BUILDER_API_URL || messagesUrl(env.BUILDER_BASE_URL || DEFAULT_BASE_URL),
+    authHeader: env.BUILDER_AUTH_HEADER === "bearer" ? "bearer" : "x-api-key",
     userDailyDrafts: num(env.BUILDER_USER_DAILY_DRAFTS, 10),
     dailyUsdCap: num(env.BUILDER_DAILY_USD_CAP, 5),
     maxOutputTokens: num(env.BUILDER_MAX_OUTPUT_TOKENS, 2000),

@@ -11,6 +11,12 @@ const API_VERSION = "2026-10-21";
 const STATUS_SECTION = "\n\n## Report\nFinish with a report. First line: `STATUS: DONE | PARTIAL | BLOCKED | FAILED: <one-sentence result>`, then what you changed or found, evidence, and risks.\n";
 const DEFAULT_LICENSE = "MIT";
 
+/** Anthropic Messages API headers; the key goes in `x-api-key` or, for proxies that want it, `Authorization: Bearer`. */
+export const modelHeaders = (c: Pick<BuilderConfig, "apiKey" | "authHeader">): Record<string, string> => ({
+  ...(c.authHeader === "bearer" ? { authorization: `Bearer ${c.apiKey}` } : { "x-api-key": c.apiKey }),
+  "anthropic-version": API_VERSION, "content-type": "application/json",
+});
+
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
 export interface Draft {
@@ -62,7 +68,7 @@ export async function generateDraft(c: BuilderConfig, doFetch: FetchLike, goal: 
   try {
     res = await doFetch(c.apiUrl, {
       method: "POST",
-      headers: { "x-api-key": c.apiKey, "anthropic-version": API_VERSION, "content-type": "application/json" },
+      headers: modelHeaders(c),
       body: JSON.stringify({
         model: c.model, max_tokens: c.maxOutputTokens, system: SYSTEM_PROMPT,
         tools: [{ name: DRAFT_TOOL, description: "Submit the drafted agent", input_schema: DRAFT_SCHEMA }],

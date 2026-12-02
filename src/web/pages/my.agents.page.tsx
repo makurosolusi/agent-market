@@ -13,7 +13,7 @@ export function MyAgentsPage() {
   const r = useAsync(async () => (await listMyAgents())!.items, "mine", n);
   if (r.state === "loading") return <div role="status" aria-label="Loading" className="h-32 animate-pulse rounded-xl border bg-muted" />;
   if (r.state === "error") {
-    if (r.error instanceof MarketError && r.error.status === 401) return <p>Sign in to see your agents. <a className="underline" href={LOGIN_PATH}>Sign in with GitHub</a></p>;
+    if (r.error instanceof MarketError && r.error.status === 401) return <p>Sign in to see your agents. <a className="underline" href={LOGIN_PATH}>Sign in</a></p>;
     return <ErrorState message={r.error.message} onRetry={() => setN((x) => x + 1)} />;
   }
   return (

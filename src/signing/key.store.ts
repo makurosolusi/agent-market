@@ -107,3 +107,14 @@ export async function loadSigner(env: Record<string, string | undefined> = proce
   if (json) return toSigner(parseKeyFile(json, KEY_JSON_ENV), KEY_JSON_ENV);
   throw new Error(`loadSigner: set ${KEY_FILE_ENV} (path) or ${KEY_JSON_ENV}; create a key with: bun scripts/keys.ts generate`);
 }
+
+/** Like loadSigner, but with neither env var set it uses `defaultPath`, generating the key there (0600) on first run. */
+export async function loadOrCreateSigner(env: Record<string, string | undefined>, defaultPath: string): Promise<Signer> {
+  if (env[KEY_FILE_ENV] || env[KEY_JSON_ENV]) return loadSigner(env);
+  if (!existsSync(defaultPath)) await generateKey(defaultPath);
+  return loadSigner({ [KEY_FILE_ENV]: defaultPath });
+}
+
+/** Short, human-comparable fingerprint of a base64 public key: first 128 bits of its SHA-256, hex in groups of 4. */
+export const keyFingerprint = (publicKey: string): string =>
+  new Bun.CryptoHasher("sha256").update(Buffer.from(publicKey, "base64")).digest("hex").slice(0, 32).match(/.{4}/g)!.join(":");
