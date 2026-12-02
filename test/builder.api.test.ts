@@ -116,6 +116,13 @@ describe("builder", () => {
     expect((await r.json()).error.message).toContain("could not be reached");
   });
 
+  test("a draft cut off by max_tokens is a plain 502, not a half draft", async () => {
+    d.fetch = async () => Response.json({ stop_reason: "max_tokens", content: [{ type: "tool_use", input: { name: "x" } }] });
+    const r = await draft();
+    expect(r.status).toBe(502);
+    expect((await r.json()).error.message).toContain("cut off");
+  });
+
   test("goal is validated", async () => {
     expect((await draft("short")).status).toBe(400);
   });

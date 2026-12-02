@@ -99,7 +99,8 @@ export async function generateDraft(c: BuilderConfig, doFetch: FetchLike, goal: 
     const why = await providerReason(res, c.apiKey);
     throw new ModelError(`model API answered ${res.status}${why ? `: ${why}` : ""}`, `The AI provider rejected the request (${res.status})${why ? `: ${why}` : ""}. An admin can pick another model in Admin → Settings`);
   }
-  const j = (await res.json()) as { content?: { type: string; input?: Record<string, unknown> }[]; usage?: { input_tokens?: number; output_tokens?: number } };
+  const j = (await res.json()) as { stop_reason?: string; content?: { type: string; input?: Record<string, unknown> }[]; usage?: { input_tokens?: number; output_tokens?: number } };
+  if (j.stop_reason === "max_tokens") throw new ModelError("model output hit max_tokens", `The AI draft was cut off at ${c.maxOutputTokens} output tokens. An admin can raise "Max output tokens" in Admin → Settings`);
   const input = j.content?.find((b) => b.type === "tool_use")?.input;
   if (!input) throw new ModelError("model returned no draft", "The AI model answered without a draft; try again");
   const inputTokens = j.usage?.input_tokens ?? 0, outputTokens = j.usage?.output_tokens ?? 0;
