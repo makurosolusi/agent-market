@@ -9,7 +9,7 @@ import { LandingPage } from "@/pages/landing.page.tsx";
 import { MarketPage } from "@/pages/market.page.tsx";
 import { DetailPage } from "@/pages/detail.page.tsx";
 import { AboutPage } from "@/pages/about.page.tsx";
-import { BotsPage } from "@/pages/bots.page.tsx";
+import { FacesPage } from "@/pages/faces.page.tsx";
 import { BuilderPage } from "@/pages/builder.page.tsx";
 import { BuilderEditPage } from "@/pages/builder.edit.page.tsx";
 import { AdminPage } from "@/pages/admin/admin.page.tsx";
@@ -32,7 +32,8 @@ export function Page({ route, me }: { route: Route; me: Async<Me | null> }) {
   switch (path) {
     case "/": return <LandingPage signedIn={me.state === "ready" && me.data !== null} />;
     case "/market": return <MarketPage route={route} />;
-    case "/bots": return <BotsPage />;
+    case "/bots": // renamed; useRoute rewrites the URL to /faces
+    case "/faces": return <FacesPage />;
     case "/about": return <AboutPage />;
     case "/login": return <LoginPage me={me} next={route.params.get("next")} />;
     // Anyone may explore the builder; drafting with AI and publishing ask for sign-in inside the page.

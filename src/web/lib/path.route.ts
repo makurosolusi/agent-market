@@ -29,6 +29,11 @@ export function legacyPath(hash: string): string | null {
   return `${path}${qs ? `?${qs}` : ""}`;
 }
 
+/** Pages that moved: old path -> new path (the URL is rewritten in place). */
+const MOVED: Record<string, string> = { "/bots": "/faces" };
+/** Where an old page path now lives, or null when it did not move. */
+export const movedPath = (path: string): string | null => MOVED[path] ?? null;
+
 const NAV_EVENT = "am:navigate";
 const current = (): Route => ({ path: location.pathname, params: new URLSearchParams(location.search) });
 
@@ -55,11 +60,16 @@ export function onLinkClick(e: MouseEvent): void {
   navigate(legacy ?? `${url.pathname}${url.search}${url.hash}`);
 }
 
-/** Current route; follows `navigate`, back/forward and legacy "#/..." links (rewritten in place). */
+/** Current route; follows `navigate`, back/forward, legacy "#/..." links and moved pages (both rewritten in place). */
 export function useRoute(): Route {
   const [route, setRoute] = useState(current);
   useEffect(() => {
-    const legacy = () => { const p = legacyPath(location.hash); if (p) history.replaceState(null, "", p); setRoute(current()); };
+    const legacy = () => {
+      const moved = movedPath(location.pathname);
+      const p = legacyPath(location.hash) ?? (moved && `${moved}${location.search}`);
+      if (p) history.replaceState(null, "", p);
+      setRoute(current());
+    };
     legacy();
     window.addEventListener(NAV_EVENT, legacy);
     window.addEventListener("popstate", legacy);

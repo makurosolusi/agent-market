@@ -7,7 +7,7 @@ import { ThemeToggle } from "@/components/theme.toggle.tsx";
 import { MaintenanceBanner } from "@/components/maintenance.banner.tsx";
 import { AccountMenu, type Account } from "@/components/account.menu.tsx";
 
-const NAV = [{ label: "Market", href: "/market" }, { label: "Build", href: "/build" }, { label: "Bots", href: "/bots" }] as const;
+const NAV = [{ label: "Market", href: "/market" }, { label: "Build", href: "/build" }] as const;
 const under = (path: string, base: string) => path === base || path.startsWith(`${base}/`);
 
 /** Market search box; submitting keeps the category and goes to /market?q=. */
@@ -31,7 +31,7 @@ function MarketSearch({ route }: { route: Route }) {
 }
 
 /**
- * Site frame for every page but /setup: top bar (logo, search on /market, Market · Build · Bots, theme, Sign in or the
+ * Site frame for every page but /setup: top bar (logo, search on /market, Market · Build, theme, Sign in or the
  * account menu) and footer. `me` is null when signed out, undefined while loading.
  */
 export function SiteShell({ route, me, children }: { route: Route; me: Account | null | undefined; children: ReactNode }) {
@@ -70,7 +70,7 @@ export function SiteShell({ route, me, children }: { route: Route; me: Account |
           <span>agent-market · Claude Code agents for claude-manager</span>
           <nav aria-label="Footer" className="flex flex-wrap gap-x-1 sm:ml-auto">
             <a href="/market" className="inline-flex min-h-11 items-center px-2 hover:text-foreground">Market</a>
-            <a href="/bots" className="inline-flex min-h-11 items-center px-2 hover:text-foreground">Bots</a>
+            <a href="/faces" className="inline-flex min-h-11 items-center px-2 hover:text-foreground">Bot faces</a>
             <a href="/about" className="inline-flex min-h-11 items-center px-2 hover:text-foreground">About</a>
             <a href="/about#privacy" className="inline-flex min-h-11 items-center px-2 hover:text-foreground">Privacy</a>
           </nav>

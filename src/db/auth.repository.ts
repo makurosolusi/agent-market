@@ -12,7 +12,7 @@ const iso = (t: number): string => new Date(t).toISOString();
 const toAuthUser = (u: User): AuthUser => ({
   id: u.id, githubId: u.githubId, handle: u.handle, displayName: u.displayName ?? u.handle, avatarUrl: u.avatarUrl,
   email: u.email, role: u.role, showHiresPublic: u.showHiresPublic, bannedAt: ms(u.bannedAt), deactivatedAt: ms(u.deactivatedAt),
-  handleLocked: u.handleLockedAt !== null,
+  handleLocked: u.handleLockedAt !== null, createdAt: u.createdAt,
 });
 
 // rows come straight from SELECT; shape is fixed by the schema

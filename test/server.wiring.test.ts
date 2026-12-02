@@ -9,6 +9,7 @@ import { loadBuilderConfig } from "../src/builder/builder.limits.ts";
 import { sha256Hex } from "../src/contract/contract.signature.ts";
 import { generateKey, KEY_FILE_ENV } from "../src/signing/key.store.ts";
 import { ORIGIN, startMarket, type Market } from "./api.fixture.ts";
+import { recordHire } from "../src/db/index.ts";
 
 // test-only PNG: 64x64 RGB, IHDR + IDAT + IEND
 const chunk = (type: string, data: Uint8Array): Uint8Array => {
@@ -65,6 +66,13 @@ describe("builder + icons through createApp", () => {
     const mine = await (await m.get("/v1/me/agents", { headers: auth })).json();
     expect(mine.items).toHaveLength(1);
     expect(mine.items[0]).toMatchObject({ id: "dana/mine", status: "review", versions: [{ version: "1.0.0", yanked: null, review: "pending" }] });
+    // Profile table fields: icon, rating (null average while unrated) and how many accounts hired it.
+    const agentId = (m.db.query("SELECT id FROM agents WHERE slug = 'mine'").get() as { id: number }).id;
+    const hirer = m.store.upsertUser({ githubId: 502, handle: "hirer", displayName: "h", avatarUrl: null });
+    recordHire(m.db, { userId: hirer.id, agentId, version: "1.0.0" });
+    const again = await (await m.get("/v1/me/agents", { headers: auth })).json();
+    expect(again.items[0]).toMatchObject({ rating: { average: null, count: 0 }, hires: 1 });
+    expect(again.items[0].icon.kind).toBeString();
   });
 
   test("GET /v1/me/agents/{a}/{s}: the owner reads an in-review bot (public API hides it); others are refused; no download is counted", async () => {
@@ -129,7 +137,7 @@ describe("src/server.ts route table", () => {
   });
 
   test("every page path serves the app's HTML (the client renders 404s); API paths keep answering JSON", async () => {
-    const pages = ["/", "/market", "/market/acme/code-reviewer", "/build", "/profile", "/profile/bots", "/admin", "/admin/settings", "/dev/users", "/bots", "/about", "/login?next=%2Fbuild", "/setup", "/no-such-page"];
+    const pages = ["/", "/market", "/market/acme/code-reviewer", "/build", "/profile", "/profile/bots", "/admin", "/admin/settings", "/dev/users", "/bots", "/faces", "/about", "/login?next=%2Fbuild", "/setup", "/no-such-page"];
     for (const p of pages) {
       const r = await fetch(`${base}${p}`, { redirect: "manual" });
       expect([p, r.status, r.headers.get("content-type")?.split(";")[0]]).toEqual([p, 200, "text/html"]);

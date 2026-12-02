@@ -21,6 +21,8 @@ export interface AuthUser {
   deactivatedAt: number | null;
   /** True once the user has published a version: the handle can no longer change. */
   handleLocked: boolean;
+  /** When the account was created (ISO); optional so in-memory test stores may omit it. */
+  createdAt?: string;
 }
 
 export interface GoogleProfile {
