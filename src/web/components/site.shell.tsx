@@ -8,7 +8,7 @@ import { ThemeToggle } from "@/components/theme.toggle.tsx";
 import { MaintenanceBanner } from "@/components/maintenance.banner.tsx";
 import { AccountMenu, type Account } from "@/components/account.menu.tsx";
 
-const NAV = [{ label: "Market", href: "/market" }, { label: "Build", href: "/build" }] as const;
+const NAV = [{ label: "Market", href: "/market" }, { label: "Divisions", href: "/divisions" }, { label: "Build", href: "/build" }] as const;
 /** Header nav link: icon + label. */
 function NavLink({ n, cls, on }: { n: (typeof NAV)[number]; cls: string; on: boolean }) {
   const Icon = NAV_ICON[n.href]!;

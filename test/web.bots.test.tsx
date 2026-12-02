@@ -74,7 +74,7 @@ describe("web", () => {
     const footer = shell.slice(shell.indexOf("<footer"));
     expect(header).not.toContain("/bots");
     expect(header).not.toContain("/faces");
-    expect([...header.matchAll(/aria-label="Main"[^>]*>(.*?)<\/nav>/g)].map((m) => [...m[1]!.matchAll(/>([^<]+)<\/a>/g)].map((x) => x[1]))).toEqual([["Market", "Build"]]);
+    expect([...header.matchAll(/aria-label="Main"[^>]*>(.*?)<\/nav>/g)].map((m) => [...m[1]!.matchAll(/>([^<]+)<\/a>/g)].map((x) => x[1]))).toEqual([["Market", "Divisions", "Build"]]);
     expect(footer).toContain('href="/faces"');
     expect(footer).toContain(">Bot faces<");
   });

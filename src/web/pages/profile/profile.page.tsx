@@ -7,13 +7,14 @@ import { StatusPage } from "@/components/state.views.tsx";
 import { BotsTab } from "./bots.tab.tsx";
 import { HiresTab } from "./hires.tab.tsx";
 import { OverviewTab } from "./overview.tab.tsx";
+import { PacksTab } from "./packs.tab.tsx";
 import { PrivacyTab } from "./privacy.tab.tsx";
 import { ProfileHeader } from "./profile.header.tsx";
 import { TokensTab } from "./tokens.tab.tsx";
 import { listMyHires } from "./profile.client.ts";
 
 /** Tab paths of /profile (path-based so each tab can be linked and reloaded). */
-export const PROFILE_TABS = [["/profile", "Overview"], ["/profile/bots", "My bots"], ["/profile/hires", "Hires"], ["/profile/tokens", "API tokens"], ["/profile/privacy", "Privacy & security"]] as const;
+export const PROFILE_TABS = [["/profile", "Overview"], ["/profile/bots", "My bots"], ["/profile/packs", "Divisions"], ["/profile/hires", "Hires"], ["/profile/tokens", "API tokens"], ["/profile/privacy", "Privacy & security"]] as const;
 
 /** Count badge for a tab, once known. */
 const countOf = (path: string, bots: Async<{ length: number }>, hires: Async<number>): number | null =>
@@ -49,6 +50,7 @@ export function ProfilePage({ me, path }: { me: Async<Me | null>; path: string }
       </nav>
       {path === "/profile" && <OverviewTab me={account} onChange={setEdited} />}
       {path === "/profile/bots" && <BotsTab bots={bots} reload={() => setN((x) => x + 1)} />}
+      {path === "/profile/packs" && <PacksTab />}
       {path === "/profile/hires" && <HiresTab />}
       {path === "/profile/tokens" && <TokensTab />}
       {path === "/profile/privacy" && <PrivacyTab me={account} onChange={setEdited} />}

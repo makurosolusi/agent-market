@@ -38,13 +38,13 @@ export const NOTICE_ICON = { ok: Icons.published, error: Icons.error, warning: I
 
 /** Icon per top-level path (header nav, footer, account menu). */
 export const NAV_ICON: Record<string, LucideIcon> = {
-  "/market": Icons.market, "/build": Icons.build, "/profile": Icons.profile, "/profile/bots": Bot, "/admin": Icons.admin, "/dev": Icons.dev,
+  "/market": Icons.market, "/build": Icons.build, "/profile": Icons.profile, "/profile/bots": Bot, "/divisions": Users, "/admin": Icons.admin, "/dev": Icons.dev,
   "/faces": Icons.faces, "/about": Icons.info, "/about#privacy": Lock,
 };
 
 /** Icon per /profile tab path. */
 export const PROFILE_TAB_ICON: Record<string, LucideIcon> = {
-  "/profile": LayoutDashboard, "/profile/bots": Bot, "/profile/hires": Handshake, "/profile/tokens": KeyRound, "/profile/privacy": Lock,
+  "/profile": LayoutDashboard, "/profile/bots": Bot, "/profile/packs": Users, "/profile/hires": Handshake, "/profile/tokens": KeyRound, "/profile/privacy": Lock,
 };
 
 /** Icon per /admin and /dev section path (for the staff sub-navigation). */
