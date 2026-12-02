@@ -58,7 +58,7 @@ export function DetailPage({ id }: { id: string }) {
       {r.data.notice && <p role="status" className="rounded-xl border bg-warn-bg p-3 text-sm font-medium text-warn">{r.data.notice}</p>}
       {r.data.agent.archivedAt && <p role="status" className="rounded-xl border bg-muted p-3 text-sm font-medium">Archived: hidden from the market and closed to new hires. Existing hires keep working.</p>}
       {manages && <section aria-label="Manage this bot" className="rounded-xl border bg-card p-3"><BotActions id={id} archived={!!r.data.agent.archivedAt} hideView onChanged={() => location.reload()} /></section>}
-      <AgentDetailView agent={r.data.agent} extras={r.data.extras} marketUrl={location.origin} />
+      <AgentDetailView agent={r.data.agent} extras={r.data.extras} marketUrl={location.origin} me={user} />
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { AgentDetail } from "../../contract/contract.types.ts";
 import type { Comment, Hirer, Review } from "@/lib/market.types.ts";
 import { compactCount, shortDate } from "@/lib/format.ts";
@@ -5,7 +6,8 @@ import { AgentIcon } from "@/components/agent.icon.tsx";
 import { Rating } from "@/components/rating.tsx";
 import { RiskBadge } from "@/components/risk.badge.tsx";
 import { VersionList } from "@/components/version.list.tsx";
-import { CommentList, ReviewList } from "@/components/feedback.list.tsx";
+import { FeedbackSections } from "@/components/feedback.sections.tsx";
+import type { Me } from "@/lib/account.client.ts";
 import { HirePanel } from "@/components/hire.panel.tsx";
 import { ReportButton } from "@/components/report.button.tsx";
 
@@ -14,7 +16,8 @@ export interface DetailExtras { reviews: Review[]; comments: Comment[]; hirers: 
 const H2 = "mb-2 text-base font-semibold";
 
 /** Agent detail layout (presentational: data in, markup out). */
-export function AgentDetailView({ agent, extras, marketUrl }: { agent: AgentDetail; extras: DetailExtras; marketUrl: string }) {
+export function AgentDetailView({ agent, extras, marketUrl, me = null }: { agent: AgentDetail; extras: DetailExtras; marketUrl: string; me?: Me | null }) {
+  const [rating, setRating] = useState(agent.rating); // refreshed from the API after a review
   return (
     <article className="grid gap-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="min-w-0 space-y-6">
@@ -28,7 +31,7 @@ export function AgentDetailView({ agent, extras, marketUrl }: { agent: AgentDeta
             <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
               <span className="rounded-sm bg-muted px-2 py-0.5 text-xs">{agent.category}</span>
               <span>{compactCount(agent.downloads)} downloads</span>
-              <Rating average={agent.rating.average} count={agent.rating.count} />
+              <Rating average={rating.average} count={rating.count} />
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
               Created {shortDate(agent.createdAt)} · Updated {shortDate(agent.updatedAt)} · v{agent.latestVersion} · {agent.license}
@@ -71,8 +74,7 @@ export function AgentDetailView({ agent, extras, marketUrl }: { agent: AgentDeta
           <VersionList versions={agent.versions} />
         </section>
 
-        <section aria-labelledby="reviews-h"><h2 id="reviews-h" className={H2}>Reviews</h2><ReviewList reviews={extras.reviews} /></section>
-        <section aria-labelledby="comments-h"><h2 id="comments-h" className={H2}>Comments</h2><CommentList comments={extras.comments} /></section>
+        <FeedbackSections agentId={agent.id} authorHandle={agent.author.handle} me={me} reviews={extras.reviews} comments={extras.comments} onRating={setRating} />
       </div>
 
       <aside className="min-w-0 space-y-4">
