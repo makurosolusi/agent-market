@@ -6,6 +6,7 @@
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { exportPublicKey, sha256Hex, signIndex, signKeyRotation, signManifest } from "../src/contract/contract.signature.ts";
+import { signPackManifest, type PackDetail, type PackListResponse, type PackMemberView, type PackSummary } from "../src/contract/contract.pack.ts";
 import type {
   AgentDetail, AgentIcon, AgentListResponse, AgentSummary, ErrorResponse, IndexResponse, MarketJson, SigningKey, WellKnown,
 } from "../src/contract/contract.types.ts";
@@ -14,6 +15,8 @@ export const FIXTURES_DIR = join(import.meta.dir, "..", "fixtures");
 
 /** Expected client outcome per fixture agent. */
 export type FixtureCase = "ok" | "sha256-mismatch" | "bad-signature" | "revoked" | "bad-index-signature";
+/** Pack fixtures carry `kind: "pack"` in cases.json; agent consumers skip them. */
+export type PackCase = "ok" | "bad-signature";
 
 // test-only: public seeds, never a real market key.
 const KEYS = [
@@ -169,6 +172,48 @@ export async function buildFixtures(): Promise<Record<string, string>> {
     cases.push({ id, version: s.version, keyId: s.keyId, expect: s.expect });
   }
 
+  // Packs: members pinned to the real fixture agents' sha256s; signed with the rotated key.
+  const PACK_KEY: KeyId = "test-2026-b";
+  const packMembers = ["acme/code-reviewer", "acme/test-writer"].map((id) => {
+    const s = SAMPLES.find((x) => `${x.author}/${x.slug}` === id)!;
+    return { id, version: s.version, sha256: sha256Hex(agentMd(s)) };
+  });
+  const memberViews: PackMemberView[] = packMembers.map((m) => {
+    const s = summaries.find((x) => x.id === m.id)!;
+    return { id: m.id, version: m.version, title: s.title, author: s.author.handle, icon: s.icon, tools: s.tools, rating: s.rating, status: "ok" };
+  });
+  const packSummaries: PackSummary[] = [];
+  const packCases: { kind: "pack"; id: string; version: string; keyId: string; expect: PackCase }[] = [];
+  for (const [i, pk] of [
+    { author: "acme", slug: "review-team", name: "Review Team", purpose: "Review every change, then cover it with tests.", rules: "Reviewer reports first; the test writer starts only after the review is done.", downloads: 64, expect: "ok" as PackCase },
+    { author: "evil", slug: "forged-pack", name: "Forged Pack", purpose: "Fixture: the pack signature does not verify.", rules: "Fixture rules.", downloads: 1, expect: "bad-signature" as PackCase },
+  ].entries()) {
+    const id = `${pk.author}/${pk.slug}`;
+    const createdAt = dayIso(10 + i);
+    const signed = await signPackManifest(
+      { id, version: "1.0.0", division: { name: pk.name, purpose: pk.purpose, rules: pk.rules }, members: packMembers, createdAt, keyId: PACK_KEY },
+      await fixturePrivateKey(PACK_KEY),
+    );
+    if (pk.expect === "bad-signature") {
+      const sig = Buffer.from(signed.signature, "base64");
+      sig[0] = sig[0]! ^ 0xff;
+      signed.signature = sig.toString("base64");
+    }
+    const base = `v1/packs/${id}`;
+    put(`api/${base}/versions/1.0.0.json`, json(signed), `GET /${base}/versions/1.0.0`);
+    const summary: PackSummary = {
+      id, author: { handle: pk.author, verified: pk.author !== "evil" }, name: pk.name, purpose: pk.purpose, category: "review",
+      tags: ["review", "tests"], latestVersion: "1.0.0", members: packMembers.length,
+      tools: [...new Set(memberViews.flatMap((m) => m.tools))], downloads: pk.downloads, createdAt, updatedAt: createdAt,
+    };
+    const detail: PackDetail = { ...summary, rules: pk.rules, memberList: memberViews, versions: [{ version: "1.0.0", createdAt, changelog: "First release." }] };
+    put(`api/${base}.json`, json(detail), `GET /${base}`);
+    packSummaries.push(summary);
+    packCases.push({ kind: "pack", id, version: "1.0.0", keyId: PACK_KEY, expect: pk.expect });
+  }
+  const packList: PackListResponse = { items: packSummaries, nextCursor: null };
+  put("api/v1/packs.json", json(packList), "GET /v1/packs");
+
   const PAGE = 4;
   const byDownloads = [...summaries].sort((a, b) => b.downloads - a.downloads || a.id.localeCompare(b.id));
   const page1: AgentListResponse = { items: byDownloads.slice(0, PAGE), nextCursor: "test-cursor-2" };
@@ -190,7 +235,7 @@ export async function buildFixtures(): Promise<Record<string, string>> {
   const notFound: ErrorResponse = { error: { code: "not_found", message: "No agent acme/missing" } };
   put("api/v1/errors/not-found.json", json(notFound), "GET /v1/agents/acme/missing");
 
-  put("cases.json", json([...cases, { id: "index", version: "", keyId: "test-2026-b", expect: "bad-index-signature" satisfies FixtureCase }]));
+  put("cases.json", json([...cases, ...packCases, { id: "index", version: "", keyId: "test-2026-b", expect: "bad-index-signature" satisfies FixtureCase }]));
   put("routes.json", json(routes));
   return out;
 }
