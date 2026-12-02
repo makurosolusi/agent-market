@@ -7,24 +7,14 @@ import { join } from "node:path";
 import { sha256Hex } from "../contract/contract.signature.ts";
 import { MAX_AGENT_FILE_BYTES, type MarketJson, type SignedManifest } from "../contract/contract.types.ts";
 import { parseMarketJson } from "../contract/contract.validate.ts";
+import { agentTools } from "../publish/agent.parse.ts";
 import type { Signer } from "./key.store.ts";
 
 export interface ImportedAgent { market: MarketJson; agentMd: string; manifest: SignedManifest }
 export type ManifestSink = (a: ImportedAgent) => Promise<void> | void;
 
-/** `tools:` of the agent.md frontmatter (comma list or YAML list), in order. */
-export function frontmatterTools(md: string): string[] {
-  const fm = /^---\r?\n([\s\S]*?)\r?\n---/.exec(md)?.[1];
-  if (fm === undefined) throw new Error("agent.md: no frontmatter");
-  const lines = fm.split(/\r?\n/);
-  const i = lines.findIndex((l) => /^tools\s*:/.test(l));
-  if (i < 0) throw new Error("agent.md: frontmatter has no tools");
-  const inline = lines[i]!.replace(/^tools\s*:/, "").trim().replace(/^\[|\]$/g, "");
-  if (inline) return inline.split(",").map((t) => t.trim()).filter(Boolean);
-  const out: string[] = [];
-  for (const l of lines.slice(i + 1)) { const m = /^\s*-\s*(.+)$/.exec(l); if (!m) break; out.push(m[1]!.trim()); }
-  return out;
-}
+/** `tools:` of the agent.md frontmatter, in order (parsed by the publish parser). */
+export const frontmatterTools = agentTools;
 
 /** Signs one package. Throws with the package id when market.json and agent.md disagree. */
 export async function importPackage(dir: string, signer: Signer, now = new Date()): Promise<ImportedAgent> {
