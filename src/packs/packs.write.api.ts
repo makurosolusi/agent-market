@@ -3,7 +3,7 @@ import { csrfBlocked, requireAuth } from "../auth/auth.guard.ts";
 import { isAdmin, type Role } from "../auth/roles.ts";
 import { ContractError, KEBAB, obj, oneOf, str } from "../contract/contract.check.ts";
 import { PACK_NAME_MAX, PACK_PURPOSE_MAX, PACK_RULES_MAX } from "../contract/contract.pack.ts";
-import { getPack, logModeration, myPacks, setPackStatus, updatePackListing, type PackStatus } from "../db/index.ts";
+import { getPack, lastPackStatusActor, logModeration, myPacks, setPackStatus, updatePackListing, type PackStatus } from "../db/index.ts";
 import { fail, failFrom, readBody, type PublishDeps } from "../publish/publish.http.ts";
 import { toPackSummary } from "./packs.api.ts";
 import { publishPack } from "./pack.publish.service.ts";
@@ -69,6 +69,9 @@ function patchPack(d: PublishDeps, user: User, author: string, slug: string, b: 
   // Admins moderate (list, unlist, remove, relist) but never rewrite someone else's listing.
   if (!owner && (b.category !== undefined || b.tags !== undefined)) return fail(403, "forbidden", "Admins can change a pack's status only");
   const status = b.status === undefined ? undefined : oneOf(b.status, "status", STATUSES);
+  // A status an admin set (the last logged change was not the author's) can be lifted only by an admin.
+  const by = lastPackStatusActor(d.db, pack.id);
+  if (owner && !staff && status === "listed" && pack.status !== "listed" && by !== null && by !== user.id) return fail(403, "forbidden", "An admin set this status; only an admin can list the pack again");
   const listing = { category: b.category === undefined ? undefined : category(b.category), tags: b.tags === undefined ? undefined : tagsOf(b.tags) };
   if (listing.category || listing.tags) updatePackListing(d.db, pack.id, listing);
   if (status && status !== pack.status) {

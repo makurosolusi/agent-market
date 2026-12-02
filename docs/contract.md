@@ -131,7 +131,7 @@ A division pack is a signed roster: a division (`name` up to 60 chars, `purpose`
 | `GET /v1/packs/{author}/{slug}` | `PackDetail`: summary plus `rules`, `memberList` (each with `status` `ok`, `archived` or `withdrawn`) and `versions` |
 | `GET /v1/packs/{author}/{slug}/versions/{version}` | The signed pack manifest (`SignedPackManifest`) |
 | `POST /v1/packs` | Publish a pack (signed in by the market) |
-| `PATCH /v1/packs/{author}/{slug}` | Update listing fields (author only) |
+| `PATCH /v1/packs/{author}/{slug}` | Author: `category`, `tags`, `status` (`listed`/`unlisted`/`removed`). Admin or super admin: `status` only, on any pack, logged in the moderation log; a status an admin set can be lifted only by an admin. 204 |
 | `GET /v1/me/packs` | The signed-in user's packs |
 
 **Canonical bytes** = UTF-8 of compact `JSON.stringify({kind:"pack", id, version, division:{name,purpose,rules}, members:[{id,version,sha256}], createdAt, keyId})`, keys in that order (`canonicalPackBytes`). The leading `"kind":"pack"` means an agent-manifest signature never verifies as a pack signature. `signature` is base64 Ed25519 as for manifests (`signPackManifest`, `verifyPackSignature`).

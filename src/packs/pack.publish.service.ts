@@ -77,14 +77,17 @@ export async function publishPack(db: Database, signer: Signer, input: PackPubli
 
   // Check and insert run with no await between them, so two racing publishes cannot both pass.
   return db.transaction((): PackOutcome => {
-    const known = existing ? packVersionNames(db, existing.id) : [];
+    // Re-read inside the transaction: a racing first publish of this slug may have created the pack since `existing` was read.
+    const current = existing ?? getPack(db, input.authorHandle, input.slug);
+    if (current?.status === "removed") return err(409, "removed", `pack ${input.slug} was removed; the slug stays reserved`, "slug");
+    const known = current ? packVersionNames(db, current.id) : [];
     if (known.includes(input.version)) return err(409, "version_exists", `version ${input.version} already exists; versions are immutable`, "version");
     const newer = known.find((v) => !semverGreater(input.version, v));
     if (newer) return err(409, "version_not_higher", `version must be higher than ${newer}`, "version");
-    const pack = existing ?? createPack(db, { authorId: input.authorId, slug: input.slug, name: input.name, purpose: input.purpose, category: input.category!, tags: input.tags });
-    if (existing && (input.category || input.tags)) updatePackListing(db, pack.id, { category: input.category, tags: input.tags });
+    const pack = current ?? createPack(db, { authorId: input.authorId, slug: input.slug, name: input.name, purpose: input.purpose, category: input.category!, tags: input.tags });
+    if (current && (input.category || input.tags)) updatePackListing(db, pack.id, { category: input.category, tags: input.tags });
     const version = insertPackVersion(db, { packId: pack.id, version: input.version, name: input.name, purpose: input.purpose, rules: input.rules, changelog: input.changelog, members, signature, keyId: signer.keyId, createdAt });
     if (scan.verdict === "warn") logModeration(db, { actorId: input.authorId, action: "publish.flagged", targetKind: "pack", targetId: pack.id, reason: "scan-warn" });
-    return { ok: true, pack: getPack(db, input.authorHandle, input.slug)!, version, created: !existing, warnings };
+    return { ok: true, pack: getPack(db, input.authorHandle, input.slug)!, version, created: !current, warnings };
   })();
 }
