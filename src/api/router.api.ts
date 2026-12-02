@@ -1,6 +1,5 @@
 import type { Database } from "bun:sqlite";
-import type { AuthDeps } from "../auth/auth.routes.ts";
-import { handleAuth } from "../auth/auth.routes.ts";
+import { handleAuth, type AuthDeps } from "../auth/auth.routes.ts";
 import { handleAvatar } from "../auth/avatar.store.ts";
 import type { AuthStore } from "../auth/auth.store.ts";
 import type { Signer } from "../signing/key.store.ts";
@@ -22,12 +21,12 @@ import { indexApi } from "./index.api.ts";
 import { handleMe, handleMyHires } from "./me.api.ts";
 import { authenticate } from "../auth/auth.guard.ts";
 import { isSuperAdmin } from "../auth/roles.ts";
-import { handleCategories, listCategories } from "../admin/categories.api.ts";
-import { handleFeatured, listFeatured } from "../admin/featured.api.ts";
-import { flagOn, handleDevFlags } from "../dev/flags.api.ts";
+import { listCategories } from "../admin/categories.api.ts";
+import { listFeatured } from "../admin/featured.api.ts";
+import { flagOn } from "../dev/flags.api.ts";
 import { captureConsole, recordRequestError } from "../dev/logs.buffer.ts";
-import { handleDevSystem } from "../dev/system.api.ts";
-import { handleDevUsers } from "../dev/users.api.ts";
+import { handleStaffApi } from "./staff.api.ts";
+import { statusApi } from "./status.api.ts";
 import { fileApi, manifestApi } from "./versions.api.ts";
 import { wellKnownApi, type MarketInfo } from "./wellknown.api.ts";
 
@@ -59,9 +58,7 @@ const READ = new Set(["GET", "HEAD"]);
 
 /** The whole HTTP surface except the web UI. `ip` comes from server.requestIP (behind Caddy: forwarded header). */
 export function createApp(d: AppDeps) {
-  const now = d.now ?? Date.now;
-  const limits = d.limits ?? writeLimits();
-  const env = d.env ?? {};
+  const [now, limits, env] = [d.now ?? Date.now, d.limits ?? writeLimits(), d.env ?? {}];
   captureConsole();
 
   /** MAINTENANCE: every API write except a super_admin's answers 503 (sign-in under /auth keeps working). */
@@ -87,9 +84,7 @@ export function createApp(d: AppDeps) {
       if (!d.auth) return apiError(503, "auth_disabled", "Sign-in is not configured on this market");
       const pd = { db: d.db, signer: d.signer, cfg: d.auth.cfg, store: d.store, now, limits };
       const bd = { db: d.db, cfg: pd.cfg, store: d.store, builder: d.builder ?? null, fetch: d.builderFetch ?? ((u: string, i: RequestInit) => fetch(u, i)), limiter: d.builderLimiter, now };
-      const sd = { db: d.db, cfg: pd.cfg, store: d.store, now };
-      const staff = (await handleCategories(req, sd)) ?? (await handleFeatured(req, sd)) ?? (await handleDevUsers(req, sd))
-        ?? (await handleDevSystem(req, { ...sd, signer: d.signer, env })) ?? (await handleDevFlags(req, { ...sd, env, onChange: d.onSettingsChange }));
+      const staff = await handleStaffApi(req, { db: d.db, cfg: pd.cfg, store: d.store, now, signer: d.signer, env, onChange: d.onSettingsChange });
       if (staff) return staff;
       const res = (await handlePublish(req, pd)) ?? (await handleAdmin(req, pd)) ?? (await handleSocial(req, pd)) ?? (await handleBuilder(req, bd))
         ?? (d.iconsDir ? await handleIcons(req, { cfg: pd.cfg, store: d.store, dir: d.iconsDir, now }) : null);
@@ -102,6 +97,7 @@ export function createApp(d: AppDeps) {
 
     const seg = path.slice(4).split("/").filter(Boolean).map((s) => { try { return decodeURIComponent(s); } catch { return "\0"; } });
     if (seg.includes("\0")) return badParam("path", "Malformed percent-encoding");
+    if (seg[0] === "status" && seg.length === 1) return statusApi(d.db, env);
     if (seg[0] === "index" && seg.length === 1) return indexApi(req, d.db, d.signer);
     if (seg[0] === "agents") {
       if (seg.length === 1) return listAgentsApi(req, d.db);

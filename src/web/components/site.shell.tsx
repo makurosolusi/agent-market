@@ -4,6 +4,7 @@ import { BotFace } from "@/bots/index.ts";
 import { loginHref, navigate, pathHref, type Route } from "@/lib/path.route.ts";
 import { cn } from "@/lib/cn.ts";
 import { ThemeToggle } from "@/components/theme.toggle.tsx";
+import { MaintenanceBanner } from "@/components/maintenance.banner.tsx";
 import { AccountMenu, type Account } from "@/components/account.menu.tsx";
 
 const NAV = [{ label: "Market", href: "/market" }, { label: "Build", href: "/build" }, { label: "Bots", href: "/bots" }] as const;
@@ -38,6 +39,7 @@ export function SiteShell({ route, me, children }: { route: Route; me: Account |
   return (
     <div className="flex min-h-dvh flex-col">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:m-2 focus:rounded-md focus:bg-card focus:p-2">Skip to content</a>
+      <MaintenanceBanner />
       <header className="sticky top-0 z-10 border-b bg-card/90 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-2 gap-y-2 px-4 py-2">
           <a href="/" className="mr-2 inline-flex min-h-11 items-center gap-2 text-lg font-semibold">
