@@ -11,6 +11,7 @@ import { DetailPage } from "@/pages/detail.page.tsx";
 import { AboutPage } from "@/pages/about.page.tsx";
 import { BotsPage } from "@/pages/bots.page.tsx";
 import { BuilderPage } from "@/pages/builder.page.tsx";
+import { BuilderEditPage } from "@/pages/builder.edit.page.tsx";
 import { AdminPage } from "@/pages/admin/admin.page.tsx";
 import { DevPage } from "@/pages/dev/dev.page.tsx";
 import { ProfilePage } from "@/pages/profile/profile.page.tsx";
@@ -19,12 +20,15 @@ import { SetupPage } from "@/pages/setup.page.tsx";
 import "./index.css";
 
 const DETAIL = /^\/market\/([^/]+\/[^/]+)$/;
+const EDIT = /^\/build\/([^/]+\/[^/]+)$/;
 
 /** The page for a path. Guarded areas go through RequireRole; the API enforces the same roles on every call. */
 export function Page({ route, me }: { route: Route; me: Async<Me | null> }) {
   const { path } = route;
   const id = DETAIL.exec(path)?.[1];
   if (id) return <DetailPage id={id} />;
+  const editId = EDIT.exec(path)?.[1];
+  if (editId) return <RequireRole me={me} need="user">{me.state === "ready" && me.data && <BuilderEditPage id={editId} me={me.data} />}</RequireRole>;
   switch (path) {
     case "/": return <LandingPage signedIn={me.state === "ready" && me.data !== null} />;
     case "/market": return <MarketPage route={route} />;

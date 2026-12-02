@@ -10,10 +10,10 @@ export class MarketError extends Error {
 }
 
 /** GETs `path` (same origin unless `base` is set) and returns parsed JSON; throws `MarketError` on a network or API error. */
-async function getJson(path: string, signal?: AbortSignal, base = ""): Promise<unknown> {
+async function getJson(path: string, signal?: AbortSignal, base = "", cache?: RequestCache): Promise<unknown> {
   let res: Response;
   try {
-    res = await fetch(`${base}${path}`, { signal, headers: { accept: "application/json" } });
+    res = await fetch(`${base}${path}`, { signal, cache, headers: { accept: "application/json" } });
   } catch (cause) {
     if (signal?.aborted) throw cause;
     throw new MarketError(0, "network", `Could not reach the market (${path}): ${(cause as Error).message}`);
@@ -37,9 +37,9 @@ export async function listAgents(query: ListQuery, signal?: AbortSignal, base?: 
   return parseAgentList(await getJson(`/v1/agents${qs.size ? `?${qs}` : ""}`, signal, base));
 }
 
-/** `GET /v1/agents/{author}/{slug}`; `id` is "author/slug". */
-export async function getAgent(id: string, signal?: AbortSignal, base?: string): Promise<AgentDetail> {
-  return parseAgentDetail(await getJson(`/v1/agents/${id}`, signal, base));
+/** `GET /v1/agents/{author}/{slug}`; `id` is "author/slug". `cache: "no-store"` skips the 60 s public cache (the editor needs the current state). */
+export async function getAgent(id: string, signal?: AbortSignal, base?: string, cache?: RequestCache): Promise<AgentDetail> {
+  return parseAgentDetail(await getJson(`/v1/agents/${id}`, signal, base, cache));
 }
 
 /** Optional extras (reviews, comments, hirers): an unavailable list reads as empty, never as a page error. */

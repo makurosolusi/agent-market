@@ -147,3 +147,10 @@ export function loadSaved(s: Store | undefined): (BuilderState & { savedAt: numb
 }
 export const saveState = (s: Store | undefined, st: BuilderState, now = Date.now()) => s?.setItem(AUTOSAVE_KEY, JSON.stringify({ ...st, savedAt: now }));
 export const clearSaved = (s: Store | undefined) => s?.removeItem(AUTOSAVE_KEY);
+
+/** Findings to show for a form: the server's lint + scan (plus local warnings) when signed in and checked, else the local checks. */
+export const formFindings = (f: BotForm, lint: LintReport | null, signedIn: boolean): Finding[] =>
+  signedIn && lint ? [...findingsOf(lint), ...localFindings(f).filter((x) => !x.blocking)] : localFindings(f);
+
+/** Field an API error blames (`field` in the error body), if it is one the editor shows. */
+export const FIELD_OF_ERROR: Record<string, FieldKey> = { slug: "slug", name: "slug", license: "license", tools: "tools", description: "description" };

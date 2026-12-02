@@ -15,7 +15,7 @@ export const isSuperAdmin = (who: Pick<Me, "role"> | null) => rankOf(who) >= RAN
 
 /** Role a page path needs, or null when anyone may open it. */
 export function needFor(path: string): Need | null {
-  if (/^\/profile(\/|$)/.test(path)) return "user";
+  if (/^\/(profile(\/|$)|build\/.)/.test(path)) return "user";
   if (/^\/admin(\/|$)/.test(path)) return "admin";
   if (/^\/dev(\/|$)/.test(path)) return "super_admin";
   return null;

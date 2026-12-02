@@ -9,20 +9,21 @@ import { IconPicker } from "@/components/icon.picker.tsx";
 import { Field, FindingList, inputCls, StepSection } from "@/components/builder.fields.tsx";
 import { cn } from "@/lib/cn.ts";
 
-export interface SectionProps { form: BotForm; set: (f: BotForm) => void; findings: Finding[] }
+/** `lockSlug`: the slug of a published bot cannot change (edit mode). */
+export interface SectionProps { form: BotForm; set: (f: BotForm) => void; findings: Finding[]; lockSlug?: boolean }
 const at = (fs: Finding[], k: FieldKey) => fs.filter((f) => f.field === k);
 const RISK_TONE = { low: "bg-ok-bg text-ok", medium: "bg-warn-bg text-warn", high: "bg-danger-bg text-danger" } as const;
 /** Rough word budget behind the server's ~8000-token prompt cap (about 0.75 words per token). */
 const PROMPT_WORD_BUDGET = 6000;
 
-export function IdentitySection({ form, set, findings }: SectionProps) {
+export function IdentitySection({ form, set, findings, lockSlug }: SectionProps) {
   return (
     <StepSection title="Identity" intro="How the bot appears in the market: its face, name and where people find it.">
       <Field label="Name" hint="Short and specific, e.g. “PR Reviewer”." count={{ n: form.title.length, max: TITLE_MAX }}>
         <input value={form.title} maxLength={TITLE_MAX} onChange={(e) => set(withTitle(form, e.target.value))} className={inputCls} autoComplete="off" />
       </Field>
-      <Field label="Slug" hint={<>Used in the hire command and the URL. Lowercase letters, digits and “-”. {form.slugEdited && <button type="button" className="underline" onClick={() => set({ ...form, slugEdited: false, slug: slugify(form.title) })}>Reset from name</button>}</>} findings={at(findings, "slug")}>
-        <input value={form.slug} maxLength={TITLE_MAX} onChange={(e) => set({ ...form, slugEdited: true, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, "-") })} className={`${inputCls} font-mono`} autoComplete="off" spellCheck={false} />
+      <Field label="Slug" hint={lockSlug ? "Fixed after publishing: hire commands and links use it." : <>Used in the hire command and the URL. Lowercase letters, digits and “-”. {form.slugEdited && <button type="button" className="underline" onClick={() => set({ ...form, slugEdited: false, slug: slugify(form.title) })}>Reset from name</button>}</>} findings={at(findings, "slug")}>
+        <input value={form.slug} readOnly={lockSlug} maxLength={TITLE_MAX} onChange={(e) => set({ ...form, slugEdited: true, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g, "-") })} className={`${inputCls} font-mono`} autoComplete="off" spellCheck={false} />
       </Field>
       <IconPicker value={form.icon} onChange={(icon: AgentIcon) => set({ ...form, icon })} />
       <div className="grid gap-4 sm:grid-cols-2">
@@ -111,3 +112,6 @@ export function ToolsSection({ form, set, findings }: SectionProps) {
     </StepSection>
   );
 }
+
+/** Editor sections by step. */
+export const SECTIONS = { identity: IdentitySection, job: JobSection, instructions: InstructionsSection, tools: ToolsSection } as const;

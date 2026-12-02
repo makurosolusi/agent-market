@@ -1,18 +1,17 @@
+import type { ReactNode } from "react";
 import { CheckCircle2, Clock } from "lucide-react";
 import { STEP_LABEL, STEP_OF, type Finding, type Step } from "@/lib/builder.form.ts";
 import { agentHref, loginHref } from "@/lib/path.route.ts";
 import { FindingList, StepSection } from "@/components/builder.fields.tsx";
 import { ghostBtn, primaryBtn } from "@/components/builder.start.tsx";
 
-/** Step 6: every finding grouped by the step that fixes it, then Publish. Blocking findings disable Publish; warnings send the bot to review. */
-export function ReviewSection({ findings, checking, signedIn, quality, reviewReasons, publishing, publishError, onGo, onPublish }: {
-  findings: Finding[]; checking: boolean; signedIn: boolean; quality: number | null; reviewReasons: string[];
-  publishing: boolean; publishError: string | null; onGo: (s: Step) => void; onPublish: () => void;
+/** Last step: every finding grouped by the step that fixes it, then the action (publish or save). Warnings send the bot to review. */
+export function ReviewSection({ title = "Review & publish", findings, checking, signedIn, quality, reviewReasons, onGo, children }: {
+  title?: string; findings: Finding[]; checking: boolean; signedIn: boolean; quality: number | null; reviewReasons: string[]; onGo: (s: Step) => void; children: ReactNode;
 }) {
-  const blocking = findings.filter((f) => f.blocking).length;
   const steps = [...new Set(findings.map((f) => STEP_OF[f.field]))];
   return (
-    <StepSection title="Review & publish" intro="The market checks every bot for quality and safety. Fix anything marked “Must fix”; items marked “Review” are allowed but a moderator looks first.">
+    <StepSection title={title} intro="The market checks every bot for quality and safety. Fix anything marked “Must fix”; items marked “Review” are allowed but a moderator looks first.">
       <div aria-live="polite" className="space-y-3">
         {!signedIn && <p className="rounded-md bg-muted p-3 text-sm">The full safety scan runs when you sign in. Your work is saved in this browser.</p>}
         {checking && <p className="text-sm text-muted-foreground">Checking…</p>}
@@ -29,13 +28,25 @@ export function ReviewSection({ findings, checking, signedIn, quality, reviewRea
         {quality !== null && <p className="text-sm text-muted-foreground">Quality score {quality}/100 (specific description, structured prompt, few tools).</p>}
         {reviewReasons.length > 0 && <p className="text-sm text-warn">A moderator will review it first: {reviewReasons.join(", ")}.</p>}
       </div>
-      {publishError && <p role="alert" className="rounded-md bg-danger-bg p-3 text-sm text-danger">{publishError}</p>}
-      {signedIn
-        ? <button type="button" onClick={onPublish} disabled={publishing || checking || blocking > 0} className={primaryBtn}>
-            {publishing ? "Publishing…" : blocking ? `Fix ${blocking} problem${blocking > 1 ? "s" : ""} to publish` : "Publish version 1.0.0"}
-          </button>
-        : <a href={loginHref("/build")} className={primaryBtn}>Sign in to publish</a>}
+      {children}
     </StepSection>
+  );
+}
+
+export const blockingCount = (fs: Finding[]) => fs.filter((f) => f.blocking).length;
+export const fixLabel = (n: number, verb: string) => `Fix ${n} problem${n > 1 ? "s" : ""} to ${verb}`;
+
+/** Create mode's action: Publish 1.0.0, disabled while anything blocks; signed-out authors get a sign-in link. */
+export function PublishAction({ signedIn, blocking, checking, busy, error, onPublish }: {
+  signedIn: boolean; blocking: number; checking: boolean; busy: boolean; error: string | null; onPublish: () => void;
+}) {
+  return (
+    <>
+      {error && <p role="alert" className="rounded-md bg-danger-bg p-3 text-sm text-danger">{error}</p>}
+      {signedIn
+        ? <button type="button" onClick={onPublish} disabled={busy || checking || blocking > 0} className={primaryBtn}>{busy ? "Publishing…" : checking ? "Checking…" : blocking ? fixLabel(blocking, "publish") : "Publish version 1.0.0"}</button>
+        : <a href={loginHref("/build")} className={primaryBtn}>Sign in to publish</a>}
+    </>
   );
 }
 

@@ -13,9 +13,13 @@ import type { LintReport } from "../src/web/lib/builder.client.ts";
 import { MarketError } from "../src/web/lib/market.client.ts";
 import { DraftError, StartStep } from "../src/web/components/builder.start.tsx";
 import { IdentitySection, InstructionsSection, JobSection, ToolsSection } from "../src/web/components/builder.sections.tsx";
-import { Published, ReviewSection } from "../src/web/components/builder.review.tsx";
+import { blockingCount, PublishAction, Published, ReviewSection } from "../src/web/components/builder.review.tsx";
 import { BuilderPreview } from "../src/web/components/builder.preview.tsx";
 import { BuilderPage } from "../src/web/pages/builder.page.tsx";
+import { Archived, SaveAction } from "../src/web/pages/builder.edit.page.tsx";
+import { bumpVersion, changesOf, formFromAgent } from "../src/web/lib/builder.edit.ts";
+import { needFor } from "../src/web/components/require.role.tsx";
+import { parseAgentDetail } from "../src/contract/contract.validate.ts";
 
 const html = (el: ReactElement) => renderToStaticMarkup(el);
 const noop = () => {};
@@ -165,7 +169,10 @@ describe("editor sections", () => {
   });
 
   test("review: blocking findings disable publish; signed out asks to sign in; in review after a queued publish", () => {
-    const review = (signedIn: boolean) => html(<ReviewSection findings={fs} checking={false} signedIn={signedIn} quality={40} reviewReasons={["mcp-tool"]} publishing={false} publishError={null} onGo={noop} onPublish={noop} />);
+    const review = (signedIn: boolean) => html(
+      <ReviewSection findings={fs} checking={false} signedIn={signedIn} quality={40} reviewReasons={["mcp-tool"]} onGo={noop}>
+        <PublishAction signedIn={signedIn} blocking={blockingCount(fs)} checking={false} busy={false} error={null} onPublish={noop} />
+      </ReviewSection>);
     expect(review(true)).toContain("Fix 2 problems to publish");
     expect(review(true)).toMatch(/<button[^>]*disabled=""[^>]*>Fix 2 problems/);
     expect(review(true)).toContain("Fix in Job");
@@ -200,5 +207,58 @@ describe("builder page", () => {
     const h = html(<Page route={{ path: "/build", params: new URLSearchParams() }} me={{ state: "ready", data: null }} />);
     expect(h).toContain("Create a bot");
     expect(h).toContain("Sign in to draft with AI");
+  });
+});
+
+const detail = parseAgentDetail(await Bun.file(`${import.meta.dir}/../fixtures/api/v1/agents/acme/code-reviewer.json`).json());
+
+describe("edit mode", () => {
+  const md = buildAgentMd("code-reviewer", "Reviews diffs for bugs. Use when a PR is open. Not for style.", ["Read", "Grep"], "You review code.\n\nSTATUS: DONE");
+  const loaded = formFromAgent(detail, md);
+
+  test("a published bot loads into the form: listing from the detail, job / prompt / tools from its agent.md; slug locked", () => {
+    expect(loaded).toMatchObject({ title: detail.title, slug: "code-reviewer", slugEdited: true, category: detail.category, does: "Reviews diffs for bugs", when: "a PR is open", notFor: "style", prompt: "You review code.\n\nSTATUS: DONE" });
+    expect(loaded.tools.map((t) => t.name)).toEqual(["Read", "Grep"]);
+    expect(agentMdOf(loaded)).toBe(md);
+    expect(withTitle(loaded, "Renamed").slug).toBe("code-reviewer");
+    expect(html(<IdentitySection form={loaded} set={noop} findings={[]} lockSlug />)).toMatch(/value="code-reviewer" readOnly=""|readOnly="" [^>]*value="code-reviewer"/);
+  });
+
+  test("listing-only edits patch in place; instructions or tools need a new version", () => {
+    expect(changesOf(loaded, loaded)).toEqual({ listing: false, version: false });
+    expect(changesOf(loaded, { ...loaded, title: "New name", tags: "a" })).toEqual({ listing: true, version: false });
+    expect(changesOf(loaded, { ...loaded, prompt: "Changed" })).toEqual({ listing: false, version: true });
+    expect(changesOf(loaded, { ...loaded, tools: [] })).toEqual({ listing: false, version: true });
+  });
+
+  test("version bumps", () => {
+    expect(bumpVersion("1.0.0", "patch")).toBe("1.0.1");
+    expect(bumpVersion("1.0.3", "minor")).toBe("1.1.0");
+    expect(bumpVersion("1.4.2-beta.1", "major")).toBe("2.0.0");
+  });
+
+  test("save panel says which version it publishes and requires a note", () => {
+    const panel = (note: string) => html(<SaveAction change={{ listing: false, version: true }} current="1.0.0" next="1.1.0" bump="minor" onBump={noop} note={note} onNote={noop}
+      blocking={note ? 0 : 1} busy={false} disabled={false} error={null} onSave={noop} />);
+    expect(panel("")).toContain("This publishes version 1.1.0");
+    expect(panel("")).toContain("Say what changed in this version.");
+    expect(panel("")).toMatch(/disabled=""[^>]*>Fix 1 problem to save/);
+    expect(panel("Tighter steps")).toContain("Save and publish 1.1.0");
+    expect(html(<SaveAction change={{ listing: true, version: false }} current="1.0.0" next="1.0.1" bump="patch" onBump={noop} note="" onNote={noop}
+      blocking={0} busy={false} disabled={false} error={null} onSave={noop} />)).toContain(">Save changes<");
+  });
+
+  test("an archived bot says to unarchive first, with the button only for its author", () => {
+    expect(html(<Archived id="acme/code-reviewer" canAct onDone={noop} />)).toContain("Unarchive it first");
+    expect(html(<Archived id="acme/code-reviewer" canAct onDone={noop} />)).toContain(">Unarchive</button>");
+    expect(html(<Archived id="acme/code-reviewer" canAct={false} onDone={noop} />)).not.toContain("<button");
+  });
+
+  test("/build/:author/:slug needs sign-in; /build itself does not", () => {
+    expect(needFor("/build/acme/code-reviewer")).toBe("user");
+    expect(needFor("/build")).toBeNull();
+    const h = html(<Page route={{ path: "/build/acme/code-reviewer", params: new URLSearchParams() }} me={{ state: "ready", data: null }} />);
+    expect(h).toContain('aria-label="Loading"');
+    expect(h).not.toContain("Edit ");
   });
 });
