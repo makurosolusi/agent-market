@@ -10,7 +10,7 @@ export interface ReportItem { id: number; target: string | null; targetKind: str
 export interface LogItem { id: number; actorId: number | null; action: string; targetKind: string; targetId: number; reason: string | null; createdAt: string }
 export interface Cursor<T> { items: T[]; nextCursor: string | null }
 export interface MyVersion { version: string; createdAt: string; yanked: { at: string; reason: string } | null; review: "pending" | "approved" | "rejected" | null }
-export interface MyAgent { id: string; title: string; status: string; latestVersion: string | null; versions: MyVersion[] }
+export interface MyAgent { id: string; title: string; status: string; latestVersion: string | null; archivedAt?: string | null; downloads?: number; updatedAt?: string; versions: MyVersion[] }
 
 export const REPORT_REASONS = [
   ["malicious", "Malicious"], ["prompt-injection", "Prompt injection"], ["impersonation", "Impersonation"],

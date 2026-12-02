@@ -4,7 +4,7 @@ import { useAsync } from "@/lib/use.async.ts";
 import { MyAgentsView } from "@/components/my.agents.view.tsx";
 import { ErrorState } from "@/components/state.views.tsx";
 
-/** Drafts, in-review and published bots with their versions and Yank, plus a "New bot" link. */
+/** Drafts, in-review, published and archived bots with status chips, filters, row actions and per-version Yank, plus a "New bot" link. */
 export function BotsTab() {
   const [n, setN] = useState(0);
   const [err, setErr] = useState<Error | null>(null);
@@ -15,7 +15,7 @@ export function BotsTab() {
       {err && <ErrorState message={err.message} />}
       {r.state === "loading" && <div role="status" aria-label="Loading bots" className="h-32 animate-pulse rounded-xl border bg-muted" />}
       {r.state === "error" && <ErrorState message={r.error.message} onRetry={() => setN((x) => x + 1)} />}
-      {r.state === "ready" && <MyAgentsView agents={r.data} onYank={(a, v, reason) => { setErr(null); yankVersion(a, v, reason).then(() => setN((x) => x + 1), (e: Error) => setErr(e)); }} />}
+      {r.state === "ready" && <MyAgentsView agents={r.data} onChanged={() => setN((x) => x + 1)} onYank={(a, v, reason) => { setErr(null); yankVersion(a, v, reason).then(() => setN((x) => x + 1), (e: Error) => setErr(e)); }} />}
     </div>
   );
 }

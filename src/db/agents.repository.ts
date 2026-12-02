@@ -29,6 +29,10 @@ export interface Agent {
   ratingCount: number;
   createdAt: string;
   updatedAt: string;
+  /** Set while archived: hidden from browse and search, installs keep working. */
+  archivedAt: string | null;
+  /** Set by a soft delete (status is then "removed"). */
+  deletedAt: string | null;
 }
 
 export interface NewAgent {
@@ -47,9 +51,9 @@ export interface NewAgent {
 
 export type ListingPatch = Partial<Omit<NewAgent, "authorId" | "slug">>;
 
-const SELECT = `SELECT a.*, u.handle AS author_handle, u.verified_at AS author_verified_at,
+const SELECT = `SELECT a.*, l.archived_at, l.deleted_at, u.handle AS author_handle, u.verified_at AS author_verified_at,
   (SELECT v.tools FROM agent_versions v WHERE v.agent_id = a.id AND v.version = a.latest_version) AS latest_tools
-  FROM agents a JOIN users u ON u.id = a.author_id`;
+  FROM agents a JOIN users u ON u.id = a.author_id LEFT JOIN agent_lifecycle l ON l.agent_id = a.id`;
 
 // rows come straight from SELECT; shape is fixed by the schema
 const toAgent = (r: any): Agent => ({
@@ -58,7 +62,7 @@ const toAgent = (r: any): Agent => ({
   iconKind: r.icon_kind, iconRef: r.icon_ref, license: r.license, homepage: r.homepage, repository: r.repository,
   status: r.status, latestVersion: r.latest_version, latestTools: r.latest_tools ? JSON.parse(r.latest_tools) : [],
   downloadsTotal: r.downloads_total, ratingAvg: r.rating_avg, ratingCount: r.rating_count,
-  createdAt: r.created_at, updatedAt: r.updated_at,
+  createdAt: r.created_at, updatedAt: r.updated_at, archivedAt: r.archived_at, deletedAt: r.deleted_at,
 });
 
 export const getAgentById = (db: Database, id: number): Agent | null => {
@@ -71,13 +75,13 @@ export const getAgent = (db: Database, handle: string, slug: string): Agent | nu
   return r ? toAgent(r) : null;
 };
 
-/** Keep agents_fts in step with the listing: only `listed` agents are searchable. */
+/** Keep agents_fts in step with the listing: only `listed`, non-archived agents are searchable. */
 function reindex(db: Database, id: number): void {
   db.query("DELETE FROM agents_fts WHERE rowid = ?").run(id);
   db.query(
     `INSERT INTO agents_fts (rowid, title, summary, category, tags, handle)
      SELECT a.id, a.title, a.summary, a.category, (SELECT group_concat(value, ' ') FROM json_each(a.tags)), u.handle
-     FROM agents a JOIN users u ON u.id = a.author_id WHERE a.id = ? AND a.status = 'listed'`,
+     FROM agents a JOIN users u ON u.id = a.author_id WHERE a.id = ? AND a.status = 'listed' AND NOT EXISTS (SELECT 1 FROM agent_lifecycle l WHERE l.agent_id = a.id AND l.archived_at IS NOT NULL)`,
   ).run(id);
 }
 
@@ -141,11 +145,11 @@ export interface ListOptions {
   authorHandle?: string;
 }
 
-/** Public listing: listed agents only, keyset-paginated, limit capped at 50. */
+/** Public listing: listed, non-archived agents only, keyset-paginated, limit capped at 50. */
 export function listAgents(db: Database, o: ListOptions = {}): Page<Agent> {
   const limit = clampLimit(o.limit);
   const col = SORT_COLUMN[o.sort ?? "downloads"] ?? SORT_COLUMN.downloads;
-  const where = ["a.status = 'listed'"];
+  const where = ["a.status = 'listed'", "NOT EXISTS (SELECT 1 FROM agent_lifecycle l WHERE l.agent_id = a.id AND l.archived_at IS NOT NULL)"];
   const args: (string | number)[] = [];
   const fts = o.q ? ftsQuery(o.q) : null;
   if (fts) { where.push("a.id IN (SELECT rowid FROM agents_fts WHERE agents_fts MATCH ?)"); args.push(fts); }

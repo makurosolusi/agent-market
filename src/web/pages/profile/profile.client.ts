@@ -9,6 +9,11 @@ export const listMyHires = (cursor?: string | null) => sendJson<{ items: MyHire[
 export const listTokens = async () => (await sendJson<{ tokens: ApiToken[] }>("GET", "/v1/me/tokens"))!.tokens;
 export const createToken = (name: string, scopes: string[]) => sendJson<NewToken>("POST", "/v1/me/tokens", { name, scopes });
 export const revokeToken = (id: number) => sendJson("DELETE", `/v1/me/tokens/${id}`);
+const botPath = (id: string) => `/v1/agents/${id}`;
+export const archiveBot = (id: string) => sendJson("POST", `${botPath(id)}/archive`);
+export const unarchiveBot = (id: string) => sendJson("POST", `${botPath(id)}/unarchive`);
+/** Soft delete; the API wants the slug typed back as `confirm`. */
+export const deleteBot = (id: string, confirm: string) => sendJson("DELETE", botPath(id), { confirm });
 export const signOutEverywhere = () => sendJson("POST", "/v1/me/logout-all");
 export const deleteAccount = () => sendJson("DELETE", "/v1/me");
 

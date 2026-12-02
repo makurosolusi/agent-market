@@ -41,7 +41,7 @@ All responses are JSON unless noted, carry an `ETag`, and need no auth.
 | `GET /v1/status` | `{ maintenance: boolean, message?: string }` (additive, never cached): `maintenance` is true while writes are paused; `message` is then a human-readable notice |
 | `GET /v1/index?since=<etag>` | `IndexResponse`: `etag`, `changed[]` since `since` (everything without it), and the full `revoked[]` list |
 
-Cursors are opaque strings. Errors use `ErrorResponse`: `{ "error": { "code": "snake_case", "message": "...", "field"?: "..." } }` with status 400, 401, 403, 404, 409, 413 or 429.
+Cursors are opaque strings. Errors use `ErrorResponse`: `{ "error": { "code": "snake_case", "message": "...", "field"?: "..." } }` with status 400, 401, 403, 404, 409, 410, 413 or 429 (410 only for archived or deleted bots; clients may treat it like 404).
 
 Reviews, comments, hirers, author profiles and the authenticated write API are market features not used by the client; they join this contract when a client needs them (additively).
 
@@ -61,9 +61,11 @@ Not used by claude-manager; documented so other clients can build on it. Writes 
 | `GET /assets/icons/{sha256}.png` | Public, immutable, `nosniff`, no cookies |
 | `POST /v1/agents` | Creates a listing. Optional `iconKind` + `iconRef`: `bot` with `"<bot-id>:<color>"` (BOT_ICON_IDS), `curated` with `"<lucide-id>:<color>"` (default `wrench:slate`) or `png` with the sha256 from `POST /v1/icons` |
 | `PATCH /v1/agents/{a}/{s}` | Owner only. Any of `title`, `summary`, `category`, `tags`, `license`, `homepage`, `repository`, `iconKind` + `iconRef`. 204 on success |
+| `POST /v1/agents/{a}/{s}/archive` · `/unarchive` | Owner or admin; 204, idempotent. An archived bot is hidden from `/v1/agents` lists and search, `/v1/featured` and the `changed` part of `/v1/index`; `GET /v1/agents/{a}/{s}` answers 410 `archived` (new hires refused) except to its owner or an admin, who get the detail with `archivedAt` (`Cache-Control: private, no-store`). **Archive is not revoke**: manifests and files keep being served and nothing is added to `revoked[]`, so existing installs keep working. Publishing a version to an archived bot is 409 `archived`. Each change writes a `moderation_log` row |
+| `DELETE /v1/agents/{a}/{s}` `{confirm: "<slug>"}` | Owner or admin; 204, 400 `confirm_mismatch` when `confirm` is not the slug. Soft delete: detail, manifests and files answer 410 `deleted`, the bot leaves every list and `GET /v1/me/agents`, and `/v1/index` `revoked[]` gets `{id, version: null, reason: "deleted by author"}` (`"deleted by an admin"` for an admin) so clients tell the user it is gone. The slug stays reserved for 30 days (`POST /v1/agents` answers 409 `slug_reserved`); after that it is released. A `moderation_log` row is written |
 | `GET /v1/categories` | Public. Browse categories in display order: `{items: [{slug, label, botIcon}]}` (`botIcon` is a bot id). Agents' `category` stays a free string |
 | `GET /v1/featured` | Public. Admin-picked agents in order: `{items: AgentSummary[]}` (listed agents only, at most 24) |
-| `GET /v1/me/agents` | Your own agents in every status with their versions (`yanked`, `review`: `pending`, `approved`, `rejected` or null) |
+| `GET /v1/me/agents` | Your own agents in every status except deleted, with `archivedAt` (null unless archived), `downloads`, `updatedAt` and their versions (`yanked`, `review`: `pending`, `approved`, `rejected` or null) |
 
 Admin routes (role `admin` or `super_admin` from `GET /v1/me`; anyone else gets 403):
 
@@ -74,6 +76,7 @@ Admin routes (role `admin` or `super_admin` from `GET /v1/me`; anyone else gets 
 | `GET /v1/admin/moderation-log` | Append-only log, newest first |
 | `POST /v1/comments/{id}/hide` · `/unhide` · `POST /v1/reviews/{id}/hide` · `/unhide` | Optional `reason` |
 | `GET /v1/admin/categories` · `PUT /v1/admin/categories/{slug}` `{label, botIcon?, sort?, hidden?}` | All categories with `sort` and `hidden`; PUT creates or changes one (204) |
+| `POST /v1/admin/agents/{a}/{s}/restore` | Undeletes a bot deleted in the last 30 days: previous status back, the `deleted by ...` revocation dropped (clients see it vanish from `revoked[]`). 409 `not_restorable` after the window or when not deleted |
 | `PUT /v1/admin/featured` `{ids: ["author/slug", ...]}` | Replaces the featured list in that order; an unknown or unlisted id is 404 and nothing changes |
 
 Super admin routes (`super_admin` only; admins and users get 403). Every change writes a `moderation_log` row (settings by key name, never the value):
