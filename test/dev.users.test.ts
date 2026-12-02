@@ -133,9 +133,12 @@ describe("system, flags, maintenance, logs", () => {
     expect((await send("joe", "GET", "/v1/agents")).status).toBe(200);
     expect((await send("root", "PUT", "/v1/admin/featured", { ids: [] })).status).toBe(200);
     const flags = await (await send("root", "GET", "/v1/dev/flags")).json();
-    expect(flags.items).toContainEqual({ key: "MAINTENANCE", on: true, fromEnv: false });
-    expect(listModerationLog(m.db).items[0]).toMatchObject({ action: "featured.set" });
-    expect(listModerationLog(m.db).items.find((e) => e.targetKind === "setting")).toMatchObject({ action: "setting.change", reason: "MAINTENANCE" });
+    expect(flags.items).toContainEqual({ key: "MAINTENANCE", on: true, fromEnv: false, isDefault: false });
+    // no local password accounts here: unset LOCAL_LOGIN defaults to off
+    expect(flags.items).toContainEqual({ key: "LOCAL_LOGIN", on: false, fromEnv: false, isDefault: true });
+    expect(await (await send("root", "PUT", "/v1/dev/flags/LOCAL_LOGIN", { on: true })).json()).toEqual({ key: "LOCAL_LOGIN", on: true, fromEnv: false, isDefault: false });
+    expect(listModerationLog(m.db).items.map((e) => e.action)).toContain("featured.set");
+    expect(listModerationLog(m.db).items.filter((e) => e.targetKind === "setting").map((e) => [e.action, e.reason])).toEqual([["setting.change", "LOCAL_LOGIN"], ["setting.change", "MAINTENANCE"]]);
     expect((await send("root", "PUT", "/v1/dev/flags/NOPE", { on: true })).status).toBe(404);
     expect((await send("root", "PUT", "/v1/dev/flags/GITHUB_LOGIN", { on: "yes" })).status).toBe(400);
   });

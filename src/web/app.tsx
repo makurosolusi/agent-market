@@ -11,10 +11,10 @@ import { DetailPage } from "@/pages/detail.page.tsx";
 import { AboutPage } from "@/pages/about.page.tsx";
 import { BotsPage } from "@/pages/bots.page.tsx";
 import { BuilderPage } from "@/pages/builder.page.tsx";
-import { ModerationPage } from "@/pages/moderation.page.tsx";
+import { AdminPage } from "@/pages/admin/admin.page.tsx";
+import { DevPage } from "@/pages/dev/dev.page.tsx";
 import { ProfilePage } from "@/pages/profile/profile.page.tsx";
 import { LoginPage } from "@/pages/login.page.tsx";
-import { SettingsPage } from "@/pages/settings.page.tsx";
 import { SetupPage } from "@/pages/setup.page.tsx";
 import "./index.css";
 
@@ -32,12 +32,12 @@ export function Page({ route, me }: { route: Route; me: Async<Me | null> }) {
     case "/about": return <AboutPage />;
     case "/login": return <LoginPage me={me} next={route.params.get("next")} />;
     case "/build": return <RequireRole me={me} need="user"><BuilderPage /></RequireRole>;
-    // TODO(T5 accounts-roles): /admin sidebar (Reports, Audit log, Featured, Categories) and /dev pages; the existing panels until then.
-    case "/admin": return <RequireRole me={me} need="admin"><ModerationPage /></RequireRole>;
-    case "/admin/settings": return <RequireRole me={me} need="admin"><SettingsPage /></RequireRole>;
   }
+  const who = me.state === "ready" ? me.data : null;
+  if (/^\/admin(\/|$)/.test(path)) return <RequireRole me={me} need="admin"><AdminPage path={path} me={who} /></RequireRole>;
+  if (/^\/dev(\/|$)/.test(path)) return <RequireRole me={me} need="super_admin"><DevPage route={route} me={who} /></RequireRole>;
   if (/^\/profile(\/|$)/.test(path)) return <RequireRole me={me} need="user"><ProfilePage me={me} path={path} /></RequireRole>;
-  // Unknown paths inside a guarded area (/dev until T5) still ask for sign-in / the role first, so the 404 leaks nothing.
+  // Unknown paths inside a guarded area still ask for sign-in / the role first, so the 404 leaks nothing.
   const need = needFor(path);
   const notFound = <StatusPage code={404} title="Page not found" hint={`Nothing lives at ${path}.`} />;
   return need ? <RequireRole me={me} need={need}>{notFound}</RequireRole> : notFound;

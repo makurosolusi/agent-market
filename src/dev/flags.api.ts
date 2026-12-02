@@ -1,13 +1,13 @@
 /**
  * /dev › Flags (super_admin only, plan accounts-roles §6):
- *   GET /v1/dev/flags                 `{items: [{key, on, fromEnv}]}`
+ *   GET /v1/dev/flags                 `{items: [{key, on, fromEnv, isDefault}]}`; isDefault = unset, `on` is the default
  *   PUT /v1/dev/flags/{key} {on}      stores "on"/"off" in settings; an env var pins the flag (409)
  * MAINTENANCE is read per request (writes answer 503 except for super_admins); the others apply after the API rebuilds.
  */
 import type { Database } from "bun:sqlite";
 import { logModeration } from "../db/index.ts";
 import { fail, readBody } from "../publish/publish.http.ts";
-import { getSetting, setSettings } from "../settings/settings.store.ts";
+import { getSetting, localLoginOn, setSettings } from "../settings/settings.store.ts";
 import { requireStaff, type StaffDeps } from "../admin/admin.guard.ts";
 
 export const FLAGS = ["MAINTENANCE", "GITHUB_LOGIN", "LOCAL_LOGIN"] as const;
@@ -20,8 +20,9 @@ export interface FlagsDeps extends StaffDeps {
   onChange?: () => void;
 }
 
-/** A flag is on when its env var (which wins) or stored setting is "on". */
-export const flagOn = (db: Database, env: Env, key: Flag): boolean => (env[key] || getSetting(db, key)) === "on";
+/** A flag is on when its env var (which wins) or stored setting is "on". Unset LOCAL_LOGIN is on only while local password accounts exist. */
+export const flagOn = (db: Database, env: Env, key: Flag): boolean =>
+  key === "LOCAL_LOGIN" ? localLoginOn(db, env) : (env[key] || getSetting(db, key)) === "on";
 
 export async function handleDevFlags(req: Request, d: FlagsDeps): Promise<Response | null> {
   const m = /^\/v1\/dev\/flags(?:\/([A-Z_]+))?$/.exec(new URL(req.url).pathname);
@@ -31,7 +32,7 @@ export async function handleDevFlags(req: Request, d: FlagsDeps): Promise<Respon
   const key = m[1] as Flag | undefined;
   if (!key) {
     if (req.method !== "GET") return fail(405, "method_not_allowed", "Method not allowed");
-    return Response.json({ items: FLAGS.map((k) => ({ key: k, on: flagOn(d.db, d.env, k), fromEnv: !!d.env[k] })) });
+    return Response.json({ items: FLAGS.map((k) => ({ key: k, on: flagOn(d.db, d.env, k), fromEnv: !!d.env[k], isDefault: !d.env[k] && getSetting(d.db, k) === null })) });
   }
   if (req.method !== "PUT") return fail(405, "method_not_allowed", "Method not allowed");
   if (!FLAGS.includes(key)) return fail(404, "not_found", `Unknown flag ${key}`);
@@ -44,5 +45,5 @@ export async function handleDevFlags(req: Request, d: FlagsDeps): Promise<Respon
     logModeration(d.db, { actorId: p.user.id, action: "setting.change", targetKind: "setting", targetId: 0, reason: key });
   })();
   d.onChange?.();
-  return Response.json({ key, on: b.on, fromEnv: false });
+  return Response.json({ key, on: b.on, fromEnv: false, isDefault: false });
 }
