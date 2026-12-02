@@ -12,8 +12,8 @@ export function AgentCard({ agent }: { agent: AgentSummary }) {
       <div className="flex items-center gap-3">
         <AgentIcon icon={agent.icon} size={56} title={agent.title} />
         <div className="min-w-0">
-          <h3 className="truncate font-semibold">
-            <a href={agentHref(agent.id)} className="after:absolute after:inset-0 after:content-[''] hover:underline">{agent.title}</a>
+          <h3 className="font-semibold">
+            <a href={agentHref(agent.id)} className="flex min-h-11 items-center after:absolute after:inset-0 after:content-[''] hover:underline"><span className="truncate">{agent.title}</span></a>
           </h3>
           <p className="truncate text-sm text-muted-foreground">
             by {agent.author.handle}{agent.author.verified && <span className="ml-1 text-ok">· verified</span>}

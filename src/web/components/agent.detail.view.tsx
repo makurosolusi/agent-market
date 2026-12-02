@@ -16,7 +16,7 @@ const H2 = "mb-2 text-base font-semibold";
 /** Agent detail layout (presentational: data in, markup out). */
 export function AgentDetailView({ agent, extras, marketUrl }: { agent: AgentDetail; extras: DetailExtras; marketUrl: string }) {
   return (
-    <article className="grid gap-6 lg:grid-cols-[1fr_20rem]">
+    <article className="grid gap-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="min-w-0 space-y-6">
         <header className="flex items-start gap-4">
           <AgentIcon icon={agent.icon} size={96} title={agent.title} />
@@ -75,7 +75,7 @@ export function AgentDetailView({ agent, extras, marketUrl }: { agent: AgentDeta
         <section aria-labelledby="comments-h"><h2 id="comments-h" className={H2}>Comments</h2><CommentList comments={extras.comments} /></section>
       </div>
 
-      <aside className="space-y-4">
+      <aside className="min-w-0 space-y-4">
         <HirePanel id={agent.id} marketUrl={marketUrl} />
         <ReportButton kind="agent" target={agent.id} label="Report this agent" />
         {extras.hirers.length > 0 && (

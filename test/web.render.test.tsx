@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { parseAgentDetail, parseAgentList } from "../src/contract/contract.validate.ts";
 import { AgentCard } from "../src/web/components/agent.card.tsx";
 import { AgentDetailView } from "../src/web/components/agent.detail.view.tsx";
-import { hireCommand } from "../src/web/components/hire.panel.tsx";
+import { addMarketCommand, hireCommand } from "../src/web/components/hire.panel.tsx";
 import { EmptyState, ErrorState } from "../src/web/components/state.views.tsx";
 import { compactCount } from "../src/web/lib/format.ts";
 import { overallRisk, toolRisk } from "../src/web/lib/tool.risk.ts";
@@ -41,6 +41,14 @@ describe("AgentCard", () => {
   });
 });
 
+describe("AgentCard tap target", () => {
+  test("the title link is 44px tall and its overlay covers the whole card", async () => {
+    const card = renderToStaticMarkup(<AgentCard agent={parseAgentList(await read("v1/agents.json")).items[0]!} />);
+    expect(card).toContain("min-h-11");
+    expect(card).toContain("after:absolute after:inset-0");
+  });
+});
+
 describe("AgentDetailView", () => {
   const extras = {
     reviews: [{ id: "r1", author: { handle: "bob" }, rating: 5, body: "<b>great</b>", createdAt: "2026-07-02T00:00:00Z" }],
@@ -58,10 +66,19 @@ describe("AgentDetailView", () => {
     expect(html).toContain("Low risk");
   });
 
-  test("shows the exact hire command and the market URL", () => {
-    expect(hireCommand(detail.id)).toBe("claude-manager hire market:acme/code-reviewer");
-    expect(html).toContain("claude-manager hire market:acme/code-reviewer");
-    expect(html).toContain(MARKET);
+  test("shows the add-market and hire commands (each copyable) and no stale syntax", () => {
+    expect(hireCommand(detail.id)).toBe("claude-manager market hire acme/code-reviewer");
+    expect(addMarketCommand(MARKET)).toBe(`claude-manager market add ${MARKET}`);
+    expect(html).toContain("claude-manager market hire acme/code-reviewer");
+    expect(html).toContain(`claude-manager market add ${MARKET}`);
+    expect(html).not.toContain("market:acme");
+    expect(html).toContain("Copy add-market command");
+    expect(html).toContain("Copy hire command");
+  });
+
+  test("the one-column track can shrink below its content so the page does not overflow at 390px", () => {
+    expect(html).toContain("grid-cols-[minmax(0,1fr)]");
+    expect(html).toContain('<aside class="min-w-0');
   });
 
   test("review text is escaped, empty comments and public hirers render", () => {
