@@ -29,6 +29,26 @@ export function listPending(db: Database, o: { cursor?: string | null; limit?: n
   return toPage(rows, limit, (r) => [r.id]);
 }
 
+export interface PendingDetail extends QueueItem {
+  agent: string | null;
+  version: string | null;
+  /** Raw scan_result JSON of the queued version. */
+  scan: string | null;
+}
+
+/** Pending items with agent id, version and scan evidence in one query (no per-row lookups). */
+export function listPendingDetailed(db: Database, o: { cursor?: string | null; limit?: number } = {}): Page<PendingDetail> {
+  const limit = clampLimit(o.limit);
+  const c = decodeCursor(o.cursor, 1);
+  const rows = db.query(
+    `SELECT q.id, q.agent_id AS agentId, q.version_id AS versionId, q.reason, q.status, q.created_at AS createdAt,
+       u.handle || '/' || a.slug AS agent, v.version, v.scan_result AS scan
+     FROM review_queue q JOIN agents a ON a.id = q.agent_id JOIN users u ON u.id = a.author_id LEFT JOIN agent_versions v ON v.id = q.version_id
+     WHERE q.status = 'pending' AND q.id > ? ORDER BY q.id ASC LIMIT ?`,
+  ).all(c ? Number(c[0]) : 0, limit + 1) as PendingDetail[];
+  return toPage(rows, limit, (r) => [r.id]);
+}
+
 function pendingItem(db: Database, id: number): QueueItem & { version: string | null } {
   const r = db.query(
     `SELECT q.id, q.agent_id AS agentId, q.version_id AS versionId, q.reason, q.status, q.created_at AS createdAt, v.version

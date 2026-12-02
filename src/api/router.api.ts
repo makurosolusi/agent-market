@@ -3,7 +3,12 @@ import type { AuthDeps } from "../auth/auth.routes.ts";
 import { handleAuth } from "../auth/auth.routes.ts";
 import type { AuthStore } from "../auth/auth.store.ts";
 import type { Signer } from "../signing/key.store.ts";
+import { writeLimits, type WriteLimits } from "../auth/write.limit.ts";
 import { CursorError } from "../db/index.ts";
+import { handleAdmin } from "../publish/admin.api.ts";
+import { handlePublish } from "../publish/publish.api.ts";
+import { authorApi, feedbackApi, isFeedbackKind } from "../social/feedback.read.api.ts";
+import { handleSocial } from "../social/feedback.write.api.ts";
 import { agentDetailApi, listAgentsApi } from "./agents.api.ts";
 import { apiError, badParam, notFound } from "./api.errors.ts";
 import { indexApi } from "./index.api.ts";
@@ -19,6 +24,8 @@ export interface AppDeps {
   auth: AuthDeps | null;
   info: MarketInfo;
   now?: () => number;
+  /** Per-user write caps; defaults to WRITE_CAPS. */
+  limits?: WriteLimits;
 }
 
 const READ = new Set(["GET", "HEAD"]);
@@ -26,12 +33,19 @@ const READ = new Set(["GET", "HEAD"]);
 /** The whole HTTP surface except the web UI. `ip` comes from server.requestIP (behind Caddy: forwarded header). */
 export function createApp(d: AppDeps) {
   const now = d.now ?? Date.now;
+  const limits = d.limits ?? writeLimits();
 
   async function route(req: Request, ip: string): Promise<Response> {
     const path = new URL(req.url).pathname;
     if (path.startsWith("/auth/") || path === "/v1/me" || path.startsWith("/v1/me/")) {
       if (!d.auth) return apiError(503, "auth_disabled", "Sign-in is not configured on this market");
       return (path.startsWith("/auth/") ? await handleAuth(req, ip, d.auth) : await handleMe(req, d.auth)) ?? notFound("Unknown route");
+    }
+    if (path.startsWith("/v1/") && (!READ.has(req.method) || path.startsWith("/v1/admin/"))) {
+      if (!d.auth) return apiError(503, "auth_disabled", "Sign-in is not configured on this market");
+      const pd = { db: d.db, signer: d.signer, cfg: d.auth.cfg, store: d.store, now, limits };
+      const res = (await handlePublish(req, pd)) ?? (await handleAdmin(req, pd)) ?? (await handleSocial(req, pd));
+      if (res) return res;
     }
     const isWellKnown = path === "/.well-known/agent-market.json";
     if (!isWellKnown && !path.startsWith("/v1/")) return notFound("Unknown route");
@@ -44,12 +58,14 @@ export function createApp(d: AppDeps) {
     if (seg[0] === "agents") {
       if (seg.length === 1) return listAgentsApi(req, d.db);
       const [, author, slug, kind, version, file] = seg as [string, string, string, string?, string?, string?];
+      if (seg.length === 4 && isFeedbackKind(kind)) return feedbackApi(req, d.db, author, slug, kind);
       if (seg.length === 3) return agentDetailApi(req, d.db, author, slug);
       if (kind === "versions" && version) {
         if (seg.length === 5) return manifestApi(req, d.db, author, slug, version);
         if (seg.length === 6 && file === "file") return fileApi(req, d.db, d.store, now(), author, slug, version);
       }
     }
+    if (seg[0] === "authors" && seg.length === 2) return authorApi(req, d.db, seg[1]!);
     return notFound("Unknown route");
   }
 

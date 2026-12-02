@@ -2,6 +2,7 @@
 import type { Database } from "bun:sqlite";
 import type { AuthConfig } from "../auth/auth.config.ts";
 import type { AuthStore } from "../auth/auth.store.ts";
+import type { WriteLimits } from "../auth/write.limit.ts";
 import type { Signer } from "../signing/key.store.ts";
 import type { PublishError } from "./publish.service.ts";
 
@@ -11,6 +12,8 @@ export interface PublishDeps {
   cfg: AuthConfig;
   store: AuthStore;
   now: () => number;
+  /** Per-user write caps; omitted = unlimited (unit tests). */
+  limits?: WriteLimits;
 }
 
 /** JSON body cap: agent.md (256 KiB) plus metadata. */
