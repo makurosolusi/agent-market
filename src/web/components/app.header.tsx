@@ -37,6 +37,7 @@ export function AppHeader({ q }: { q: string }) {
         </form>
         <nav aria-label="Main" className="ml-auto flex items-center gap-1">
           <a href="#/builder" className="inline-flex min-h-11 items-center rounded-md px-3 text-sm hover:bg-surface-hover">Build</a>
+          <a href="#/bots" className={link}>Bots</a>
           <a href="#/about" className="inline-flex min-h-11 items-center rounded-md px-3 text-sm hover:bg-surface-hover">About</a>
           {user && <a href="#/my-agents" className={link}>My agents</a>}
           {isModerator(user) && <a href="#/moderation" className={link}>Moderation</a>}

@@ -1,5 +1,5 @@
 /** Draft generation: Claude Messages API call (fetch injected for tests), normalisation, agent.md assembly, lint + scan. */
-import { DEFAULT_ICON, curatedRef } from "../icons/icon.curated.ts";
+import { DEFAULT_BOT, botRef } from "../icons/icon.curated.ts";
 import { KNOWN_TOOLS, NAME_MAX, lintAgent, type LintResult } from "../publish/agent.lint.ts";
 import { scanAgent, type ScanResult } from "../publish/agent.scan.ts";
 import { CATEGORIES } from "../web/lib/categories.ts";
@@ -50,7 +50,7 @@ export function normaliseDraft(raw: Record<string, unknown>): Draft {
   let prompt = s(raw.prompt);
   if (!/STATUS:/.test(prompt)) prompt += STATUS_SECTION;
   const ic = (raw.icon ?? {}) as { name?: unknown; color?: unknown };
-  const ref = curatedRef(ic.name, ic.color) ?? curatedRef(DEFAULT_ICON.name, DEFAULT_ICON.color)!;
+  const ref = botRef(ic.name, ic.color) ?? botRef(DEFAULT_BOT.name, DEFAULT_BOT.color)!;
   const [iconName, iconColor] = ref.split(":") as [string, string];
   const category = (CATEGORIES as readonly string[]).includes(s(raw.category)) ? s(raw.category) : CATEGORIES[0];
   const tags = (Array.isArray(raw.tags) ? raw.tags : []).map(s).filter(Boolean).slice(0, 5);

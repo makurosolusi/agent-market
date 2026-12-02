@@ -2,7 +2,7 @@
 import { csrfBlocked, requireAuth } from "../auth/auth.guard.ts";
 import { ContractError, httpUrl, KEBAB, license, str } from "../contract/contract.check.ts";
 import { createAgent, getAgent, updateListing, yankVersion, type ListingPatch } from "../db/index.ts";
-import { curatedRef } from "../icons/icon.curated.ts";
+import { BOT_REF_PREFIX, botRef, curatedRef } from "../icons/icon.curated.ts";
 import type { LintMeta } from "./agent.lint.ts";
 import { fail, failFrom, readBody, type PublishDeps } from "./publish.http.ts";
 import { checkAgent, publishAgentVersion, refusal } from "./publish.service.ts";
@@ -25,15 +25,23 @@ const metaOf = (b: Record<string, unknown>): LintMeta => {
   };
 };
 
-/** Icon fields: `iconKind` "curated" needs `iconRef` "<lucide-id>:<color>" from the curated set, "png" needs the sha256 returned by POST /v1/icons. */
+/**
+ * Icon fields: `iconKind` "bot" needs `iconRef` "<bot-id>:<color>" (BOT_ICON_IDS), "curated" "<lucide-id>:<color>" from the curated set,
+ * "png" the sha256 returned by POST /v1/icons. A bot icon is stored as curated "bot:<id>:<color>" (see storedIcon).
+ */
 function iconFields(b: Record<string, unknown>): Pick<ListingPatch, "iconKind" | "iconRef"> {
   if (b.iconKind === undefined && b.iconRef === undefined) return {};
+  if (b.iconKind === "bot") {
+    const [name, color, ...rest] = String(b.iconRef).split(":");
+    if (rest.length || !botRef(name, color)) throw new ContractError("iconRef", 'bot icons use "<bot-id>:<color>" from the bot collection');
+    return { iconKind: "curated", iconRef: `${BOT_REF_PREFIX}${b.iconRef}` };
+  }
   if (b.iconKind === "curated") {
     const [name, color, ...rest] = String(b.iconRef).split(":");
     if (rest.length || !curatedRef(name, color)) throw new ContractError("iconRef", 'curated icons use "<icon>:<color>" from the curated set');
   } else if (b.iconKind === "png") {
     if (typeof b.iconRef !== "string" || !SHA256_HEX.test(b.iconRef)) throw new ContractError("iconRef", "png icons use the sha256 returned by POST /v1/icons");
-  } else throw new ContractError("iconKind", 'iconKind must be "curated" or "png"');
+  } else throw new ContractError("iconKind", 'iconKind must be "bot", "curated" or "png"');
   return { iconKind: b.iconKind, iconRef: b.iconRef as string };
 }
 

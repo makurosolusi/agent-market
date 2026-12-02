@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { AgentIcon as Icon } from "../../contract/contract.types.ts";
 import { buildAgentMd, type Draft } from "../../builder/builder.service.ts";
+import { DEFAULT_BOT } from "../../icons/icon.curated.ts";
 import { KNOWN_TOOLS } from "../../publish/agent.lint.ts";
 import { IconPicker } from "@/components/icon.picker.tsx";
 import { AgentIcon } from "@/components/agent.icon.tsx";
@@ -19,7 +20,7 @@ export function BuilderPage() {
   const [goal, setGoal] = useState("");
   const [hints, setHints] = useState("");
   const [d, setD] = useState<Draft | null>(null);
-  const [icon, setIcon] = useState<Icon>({ kind: "curated", name: "wrench", color: "slate" });
+  const [icon, setIcon] = useState<Icon>({ kind: "bot", ...DEFAULT_BOT });
   const [license, setLicense] = useState("MIT");
   const [lint, setLint] = useState<LintReport | null>(null);
   const [busy, setBusy] = useState(false);
@@ -45,7 +46,7 @@ export function BuilderPage() {
       <h1 className="text-2xl font-semibold">Build an agent</h1>
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); run(async () => {
         const r = await requestDraft(goal, hints);
-        setD(r.draft); setLint(r.findings); setIcon({ kind: "curated", name: r.draft.icon.name, color: r.draft.icon.color as never });
+        setD(r.draft); setLint(r.findings); setIcon({ kind: "bot", name: r.draft.icon.name as never, color: r.draft.icon.color as never });
       }); }}>
         <label className="block text-sm font-medium">What should the agent do?
           <textarea required minLength={10} maxLength={2000} rows={3} value={goal} onChange={(e) => setGoal(e.target.value)} className={`${field} py-2 font-normal`} placeholder="Reviews React components for accessibility" />

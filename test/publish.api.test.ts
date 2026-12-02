@@ -163,7 +163,7 @@ describe("publish", () => {
   });
   test("icon fields are validated on create and stored", async () => {
     const SHA = "a".repeat(64);
-    for (const bad of [{ iconKind: "curated", iconRef: "nope:teal" }, { iconKind: "curated", iconRef: "bug:teal:x" }, { iconKind: "png", iconRef: "abc" }, { iconKind: "gif", iconRef: "x" }, { iconRef: SHA }]) {
+    for (const bad of [{ iconKind: "bot", iconRef: "nope:teal" }, { iconKind: "bot", iconRef: "imp:teal:x" }, { iconKind: "curated", iconRef: "nope:teal" }, { iconKind: "curated", iconRef: "bug:teal:x" }, { iconKind: "png", iconRef: "abc" }, { iconKind: "gif", iconRef: "x" }, { iconRef: SHA }]) {
       const r = await pub("POST", "/v1/agents", "alice", { ...listing, ...bad });
       expect(r.status).toBe(400);
     }
@@ -171,6 +171,8 @@ describe("publish", () => {
     expect(getAgent(d.db, "alice", "code-reviewer")).toMatchObject({ iconKind: "png", iconRef: SHA });
     expect((await pub("POST", "/v1/agents", "alice", { ...listing, slug: "other", iconKind: "curated", iconRef: "bug:teal" })).status).toBe(201);
     expect(getAgent(d.db, "alice", "other")).toMatchObject({ iconKind: "curated", iconRef: "bug:teal" });
+    expect((await pub("POST", "/v1/agents", "alice", { ...listing, slug: "botty", iconKind: "bot", iconRef: "imp:teal" })).status).toBe(201);
+    expect(getAgent(d.db, "alice", "botty")).toMatchObject({ iconKind: "curated", iconRef: "bot:imp:teal" });
   });
 
   test("PATCH listing: owner edits title, summary, category and icon; others are refused; bad fields are 400", async () => {

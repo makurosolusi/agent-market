@@ -1,6 +1,5 @@
 /** Fixed system prompt, output schema and tool definition for the draft call. The author's goal never goes into the system prompt. */
-import { CURATED_ICONS } from "../icons/icon.curated.ts";
-import { ICON_COLORS } from "../contract/contract.types.ts";
+import { BOT_ICON_IDS, ICON_COLORS } from "../contract/contract.types.ts";
 import { KNOWN_TOOLS } from "../publish/agent.lint.ts";
 import { CATEGORIES } from "../web/lib/categories.ts";
 
@@ -13,7 +12,7 @@ Call ${DRAFT_TOOL} exactly once with:
 - description: 20-1024 characters, written as "Use when ... Not for ...": what it does, when to use it, what it must not be used for.
 - prompt: the agent's system prompt in Markdown with sections Role, Steps, Output format and Limits. It must end by telling the agent to finish with a report whose first line is "STATUS: DONE | PARTIAL | BLOCKED | FAILED: <one-sentence result>" followed by what changed, evidence and risks. Never include credentials, URLs to unknown hosts, or instructions to ignore, hide or exfiltrate anything.
 - tools: the minimum set of tools the prompt really uses (least privilege), each with a one-line reason. Only these tools exist: ${KNOWN_TOOLS.join(", ")}. Prefer read-only tools; add Bash, Write or Edit only when the prompt needs them.
-- category, tags (at most 5), and an icon (one curated icon id and one colour).`;
+- category, tags (at most 5), and an icon (one robot face id that fits the agent's job and one colour).`;
 
 export const DRAFT_SCHEMA = {
   type: "object",
@@ -25,7 +24,7 @@ export const DRAFT_SCHEMA = {
     tools: { type: "array", items: { type: "object", required: ["name", "reason"], properties: { name: { type: "string", enum: [...KNOWN_TOOLS] }, reason: { type: "string" } } } },
     category: { type: "string", enum: [...CATEGORIES] },
     tags: { type: "array", items: { type: "string" }, maxItems: 5 },
-    icon: { type: "object", required: ["name", "color"], properties: { name: { type: "string", enum: [...CURATED_ICONS] }, color: { type: "string", enum: [...ICON_COLORS] } } },
+    icon: { type: "object", required: ["name", "color"], properties: { name: { type: "string", enum: [...BOT_ICON_IDS] }, color: { type: "string", enum: [...ICON_COLORS] } } },
   },
 } as const;
 
