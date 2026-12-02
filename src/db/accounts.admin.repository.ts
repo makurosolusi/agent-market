@@ -2,7 +2,7 @@ import type { Database } from "bun:sqlite";
 import { LastSuperAdminError } from "../auth/auth.store.ts";
 import { isSuperAdmin, type Role } from "../auth/roles.ts";
 import { nowIso } from "./db.open.ts";
-import { clampLimit, decodeCursor, toPage, type Page } from "./db.page.ts";
+import { clampLimit } from "./db.page.ts";
 import { sqliteAuthStore } from "./auth.repository.ts";
 import { logModeration } from "./moderation.repository.ts";
 import { setAgentStatus } from "./agents.repository.ts";
@@ -101,31 +101,75 @@ export function addTeamMember(db: Database, actor: { id: number; role: Role }, e
   return { ok: true, how: "invited" };
 }
 
-export interface RoleInvite { email: string; role: "admin" | "super_admin"; invitedBy: number | null; createdAt: string }
+export interface RoleInvite { email: string; role: "admin" | "super_admin"; invitedBy: number | null; invitedByHandle: string | null; createdAt: string }
 
 export const listRoleInvites = (db: Database): RoleInvite[] =>
-  db.query("SELECT email, role, invited_by AS invitedBy, created_at AS createdAt FROM role_invites ORDER BY created_at").all() as RoleInvite[];
+  db.query(`SELECT i.email, i.role, i.invited_by AS invitedBy, u.handle AS invitedByHandle, i.created_at AS createdAt
+    FROM role_invites i LEFT JOIN users u ON u.id = i.invited_by ORDER BY i.created_at`).all() as RoleInvite[];
 
 export const deleteRoleInvite = (db: Database, email: string): boolean =>
   db.query("DELETE FROM role_invites WHERE email = ?").run(email.trim().toLowerCase()).changes === 1;
 
 export type UserStatus = "active" | "banned" | "deactivated";
+export const USER_SORTS = ["-joined", "joined", "handle", "-handle", "-last", "last", "-bots", "bots"] as const;
+export type UserSort = (typeof USER_SORTS)[number];
+export type ListedUser = User & { bots: number };
+export interface UserList {
+  items: ListedUser[];
+  total: number;
+  /** Counts per role (search + status filter applied) and per status (search + role filter applied). */
+  facets: { role: Record<Role, number>; status: Record<UserStatus, number> };
+}
 
-/** /dev Users: search handle/name/email (substring), filter by role and status, keyset-paged by id (newest first). */
-export function listUsers(db: Database, o: { q?: string; role?: Role; status?: UserStatus; cursor?: string | null; limit?: number } = {}): Page<User> {
+const STATUS_SQL = "CASE WHEN banned_at IS NOT NULL THEN 'banned' WHEN deactivated_at IS NOT NULL THEN 'deactivated' ELSE 'active' END";
+const BOTS_SQL = "(SELECT count(*) FROM agents a WHERE a.author_id = users.id AND a.status <> 'removed')";
+const ORDER: Record<UserSort, string> = {
+  "-joined": "created_at DESC, id DESC", joined: "created_at, id", handle: "handle, id", "-handle": "handle DESC, id DESC",
+  "-last": "last_login_at IS NULL, last_login_at DESC, id DESC", last: "last_login_at IS NULL, last_login_at, id", "-bots": "bots DESC, id DESC", bots: "bots, id",
+};
+
+/** /dev Users: search handle/name/email (substring), filter by role and status, sort, offset pages with a total and facet counts. */
+export function listUsers(db: Database, o: { q?: string; role?: Role; status?: UserStatus; sort?: UserSort; page?: number; limit?: number } = {}): UserList {
   const limit = clampLimit(o.limit);
-  const c = decodeCursor(o.cursor, 1);
-  const where = ["id < ?"];
-  const args: (string | number)[] = [c ? Number(c[0]) : Number.MAX_SAFE_INTEGER];
-  if (o.q?.trim()) {
-    const like = `%${o.q.trim().replace(/[\\%_]/g, "\\$&")}%`;
-    where.push("(handle LIKE ? ESCAPE '\\' OR display_name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\')");
-    args.push(like, like, like);
-  }
-  if (o.role) { where.push("role = ?"); args.push(o.role); }
-  if (o.status === "banned") where.push("banned_at IS NOT NULL");
-  else if (o.status === "deactivated") where.push("banned_at IS NULL AND deactivated_at IS NOT NULL");
-  else if (o.status === "active") where.push("banned_at IS NULL AND deactivated_at IS NULL");
-  const rows = db.query(`SELECT * FROM users WHERE ${where.join(" AND ")} ORDER BY id DESC LIMIT ?`).all(...args, limit + 1) as Parameters<typeof toUser>[0][];
-  return toPage(rows.map(toUser), limit, (u) => [u.id]);
+  const page = Math.max(1, Math.floor(o.page ?? 1) || 1);
+  const where = (skip?: "role" | "status") => {
+    const w = ["1"];
+    const args: string[] = [];
+    if (o.q?.trim()) {
+      const like = `%${o.q.trim().replace(/[\\%_]/g, "\\$&")}%`;
+      w.push("(handle LIKE ? ESCAPE '\\' OR display_name LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\')");
+      args.push(like, like, like);
+    }
+    if (o.role && skip !== "role") { w.push("role = ?"); args.push(o.role); }
+    if (o.status && skip !== "status") { w.push(`${STATUS_SQL} = ?`); args.push(o.status); }
+    return [w.join(" AND "), args] as const;
+  };
+  const count = (by: string, skip: "role" | "status") => {
+    const [w, args] = where(skip);
+    return Object.fromEntries((db.query(`SELECT ${by} AS k, count(*) AS n FROM users WHERE ${w} GROUP BY k`).all(...args) as { k: string; n: number }[]).map((r) => [r.k, r.n]));
+  };
+  const [w, args] = where();
+  const rows = db.query(`SELECT *, ${BOTS_SQL} AS bots FROM users WHERE ${w} ORDER BY ${ORDER[o.sort ?? "-joined"]} LIMIT ? OFFSET ?`)
+    .all(...args, limit, (page - 1) * limit) as (Parameters<typeof toUser>[0] & { bots: number })[];
+  const total = (db.query(`SELECT count(*) AS n FROM users WHERE ${w}`).get(...args) as { n: number }).n;
+  const role = count("role", "role");
+  const status = count(STATUS_SQL, "status");
+  return {
+    items: rows.map((r) => ({ ...toUser(r), bots: r.bots })),
+    total,
+    facets: {
+      role: { user: role.user ?? 0, admin: role.admin ?? 0, super_admin: role.super_admin ?? 0 },
+      status: { active: status.active ?? 0, banned: status.banned ?? 0, deactivated: status.deactivated ?? 0 },
+    },
+  };
+}
+
+/** One user for the /dev detail sheet: live sessions and their bots. */
+export function userDetail(db: Database, id: number, nowIsoStr: string): { user: User; sessions: number; bots: { id: string; title: string; status: string }[] } | null {
+  const user = getUserById(db, id);
+  if (!user) return null;
+  const sessions = (db.query("SELECT count(*) AS n FROM sessions WHERE user_id = ? AND expires_at > ?").get(id, nowIsoStr) as { n: number }).n;
+  const bots = db.query("SELECT ? || '/' || slug AS id, title, status FROM agents WHERE author_id = ? AND status <> 'removed' ORDER BY id DESC")
+    .all(user.handle, id) as { id: string; title: string; status: string }[];
+  return { user, sessions, bots };
 }

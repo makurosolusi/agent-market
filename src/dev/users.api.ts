@@ -1,17 +1,18 @@
 /**
  * /dev › Users and Team (super_admin only, plan accounts-roles §6):
- *   GET    /v1/dev/users?q=&role=&status=&cursor=&limit=   search handle/name/email, 50 per page
+ *   GET    /v1/dev/users?q=&role=&status=&sort=&page=&limit=   search handle/name/email; `{items, total, facets, activeSuperAdmins}`
+ *   GET    /v1/dev/users/{id}                              `{user, sessions, bots}` for the detail sheet
  *   POST   /v1/dev/users/{id}/{action}                     ban {reason} · unban · deactivate · reactivate · delete · role {role} · signout
  *   GET    /v1/dev/users/{id}/audit                        that user's rows from moderation_log, newest first
- *   GET    /v1/dev/team · POST /v1/dev/team {email, role}  pending invites · add an admin/super_admin by email
+ *   GET    /v1/dev/team · POST /v1/dev/team {email, role}  `{items: invites, members: admins + super_admins}` · add by email
  *   DELETE /v1/dev/team/{email}                            withdraw an invite
  * Every change writes one moderation_log row; the db layer enforces the last-super_admin guard.
  */
 import type { Database } from "bun:sqlite";
 import { ROLES, type Role } from "../auth/roles.ts";
 import {
-  addTeamMember, banUser, deactivateUser, deleteRoleInvite, deleteUser, listRoleInvites, listUsers, logModeration, reactivateUser,
-  setUserRole, unbanUser, type AdminResult, type User, type UserStatus,
+  addTeamMember, banUser, countActiveSuperAdmins, deactivateUser, deleteRoleInvite, deleteUser, listRoleInvites, listUsers, logModeration,
+  reactivateUser, setUserRole, toUser, unbanUser, userDetail, USER_SORTS, type AdminResult, type User, type UserSort, type UserStatus,
 } from "../db/index.ts";
 import { clampLimit, decodeCursor, toPage } from "../db/db.page.ts";
 import { fail, readBody } from "../publish/publish.http.ts";
@@ -25,7 +26,7 @@ const ROUTE = /^\/v1\/dev\/(users|team)(?:\/([^/]+)(?:\/([a-z]+))?)?$/;
 
 /** What the Users table shows; email is visible to super_admins only (this whole API is super_admin-only). */
 const view = (u: User) => ({
-  id: u.id, handle: u.handle, displayName: u.displayName, email: u.email, role: u.role,
+  id: u.id, handle: u.handle, displayName: u.displayName, email: u.email, avatarUrl: u.avatarUrl, role: u.role,
   status: u.bannedAt ? "banned" : u.deactivatedAt ? "deactivated" : "active",
   banReason: u.banReason, createdAt: u.createdAt, lastLoginAt: u.lastLoginAt,
 });
@@ -45,8 +46,8 @@ function audit(db: Database, userId: number, cursor: string | null) {
   const limit = clampLimit(USERS_PAGE);
   const c = decodeCursor(cursor, 1);
   const rows = db.query(
-    `SELECT id, actor_id AS actorId, action, target_kind AS targetKind, target_id AS targetId, reason, created_at AS createdAt
-     FROM moderation_log WHERE target_kind = 'user' AND target_id = ? AND id < ? ORDER BY id DESC LIMIT ?`,
+    `SELECT l.id, l.actor_id AS actorId, u.handle AS actorHandle, l.action, l.target_kind AS targetKind, l.target_id AS targetId, l.reason, l.created_at AS createdAt
+     FROM moderation_log l LEFT JOIN users u ON u.id = l.actor_id WHERE l.target_kind = 'user' AND l.target_id = ? AND l.id < ? ORDER BY l.id DESC LIMIT ?`,
   ).all(userId, c ? Number(c[0]) : Number.MAX_SAFE_INTEGER, limit + 1) as { id: number }[];
   return toPage(rows, limit, (r) => [r.id]);
 }
@@ -98,7 +99,10 @@ export async function handleDevUsers(req: Request, d: StaffDeps): Promise<Respon
 
   if (what === "team") {
     if (action) return null;
-    if (!arg && req.method === "GET") return Response.json({ items: listRoleInvites(d.db) });
+    if (!arg && req.method === "GET") {
+      const members = d.db.query("SELECT * FROM users WHERE role IN ('admin','super_admin') ORDER BY role DESC, handle").all() as Parameters<typeof toUser>[0][];
+      return Response.json({ items: listRoleInvites(d.db), members: members.map((r) => view(toUser(r))) });
+    }
     if (arg && req.method === "DELETE") {
       const email = decodeURIComponent(arg);
       return deleteRoleInvite(d.db, email) ? new Response(null, { status: 204 }) : fail(404, "not_found", "No such invite");
@@ -118,12 +122,22 @@ export async function handleDevUsers(req: Request, d: StaffDeps): Promise<Respon
     const status = sp.get("status") || undefined;
     if (role && !(ROLES as readonly string[]).includes(role)) return fail(400, "bad_param", "Unknown role", { field: "role" });
     if (status && !(STATUSES as readonly string[]).includes(status)) return fail(400, "bad_param", "Unknown status", { field: "status" });
-    const page = listUsers(d.db, { q: sp.get("q") ?? undefined, role: role as Role | undefined, status: status as UserStatus | undefined, cursor: sp.get("cursor"), limit: Number(sp.get("limit") ?? USERS_PAGE) });
-    return Response.json({ items: page.items.map(view), nextCursor: page.nextCursor });
+    const sort = sp.get("sort") || undefined;
+    if (sort && !(USER_SORTS as readonly string[]).includes(sort)) return fail(400, "bad_param", "Unknown sort", { field: "sort" });
+    const r = listUsers(d.db, {
+      q: sp.get("q") ?? undefined, role: role as Role | undefined, status: status as UserStatus | undefined, sort: sort as UserSort | undefined,
+      page: Number(sp.get("page") ?? 1), limit: Number(sp.get("limit") ?? USERS_PAGE),
+    });
+    return Response.json({ ...r, items: r.items.map((u) => ({ ...view(u), bots: u.bots })), activeSuperAdmins: countActiveSuperAdmins(d.db) });
   }
   const id = Number(arg);
   if (!Number.isSafeInteger(id) || id <= 0) return fail(404, "not_found", "No such user");
+  if (!action) {
+    if (req.method !== "GET") return fail(405, "method_not_allowed", "Method not allowed");
+    const r = userDetail(d.db, id, new Date(d.now()).toISOString());
+    return r ? Response.json({ ...r, user: view(r.user), activeSuperAdmins: countActiveSuperAdmins(d.db) }) : answer({ ok: false, code: "not_found" });
+  }
   if (action === "audit") return req.method === "GET" ? Response.json(audit(d.db, id, sp.get("cursor"))) : fail(405, "method_not_allowed", "Method not allowed");
-  if (!action || req.method !== "POST") return fail(405, "method_not_allowed", "Method not allowed");
+  if (req.method !== "POST") return fail(405, "method_not_allowed", "Method not allowed");
   return userAction(req, d, p.user, id, action);
 }

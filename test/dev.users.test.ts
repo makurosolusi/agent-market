@@ -43,13 +43,17 @@ describe("role checks", () => {
 });
 
 describe("users", () => {
-  test("list: search, role/status filters, 50 per page with a cursor", async () => {
+  test("list: search, role/status filters, sort, pages with a total, facets and the active super admin count", async () => {
     for (let i = 0; i < 55; i++) user(m.db, `bulk${i}`);
     const first = await (await send("root", "GET", "/v1/dev/users")).json();
     expect(first.items).toHaveLength(50);
-    expect(first.nextCursor).toBeString();
-    const second = await (await send("root", "GET", `/v1/dev/users?cursor=${first.nextCursor}`)).json();
+    expect([first.total, first.activeSuperAdmins, first.facets.role]).toEqual([58, 1, { user: 56, admin: 1, super_admin: 1 }]);
+    expect(first.items[0]).toMatchObject({ bots: 0 });
+    const second = await (await send("root", "GET", "/v1/dev/users?page=2")).json();
     expect(second.items).toHaveLength(8);
+    const small = await (await send("root", "GET", "/v1/dev/users?sort=handle&limit=10&page=1")).json();
+    expect(small.items.map((u: { handle: string }) => u.handle).slice(0, 3)).toEqual(["adm", "bulk0", "bulk1"]);
+    expect((await send("root", "GET", "/v1/dev/users?sort=nope")).status).toBe(400);
     const found = await (await send("root", "GET", "/v1/dev/users?q=adm")).json();
     expect(found.items.map((u: { handle: string }) => u.handle)).toEqual(["adm"]);
     expect(found.items[0]).toMatchObject({ role: "admin", status: "active" });
@@ -70,7 +74,15 @@ describe("users", () => {
     expect((await send("root", "POST", `/v1/dev/users/${id.joe}/unban`)).status).toBe(204);
     const trail = await (await send("root", "GET", `/v1/dev/users/${id.joe}/audit`)).json();
     expect(trail.items.map((e: { action: string }) => e.action)).toEqual(["user.unban", "user.ban"]);
-    expect(trail.items[1]).toMatchObject({ actorId: id.root, reason: "spam" });
+    expect(trail.items[1]).toMatchObject({ actorId: id.root, actorHandle: "root", reason: "spam" });
+  });
+
+  test("detail: the user, live sessions, their bots; 404 for nobody", async () => {
+    session(id.joe!);
+    const d = await (await send("root", "GET", `/v1/dev/users/${id.joe}`)).json();
+    expect(d).toMatchObject({ user: { handle: "joe", status: "active" }, sessions: 1, bots: [], activeSuperAdmins: 1 });
+    expect((await send("root", "GET", "/v1/dev/users/99999")).status).toBe(404);
+    expect((await send("adm", "GET", `/v1/dev/users/${id.joe}`)).status).toBe(403);
   });
 
   test("one audit row per action: deactivate, reactivate, role, signout, delete", async () => {
@@ -99,7 +111,9 @@ describe("users", () => {
     expect(await (await send("root", "POST", "/v1/dev/team", { email: "Joe@example.com", role: "admin" })).json()).toEqual({ how: "promoted" });
     expect(getUserByHandle(m.db, "joe")!.role).toBe("admin");
     expect(await (await send("root", "POST", "/v1/dev/team", { email: "new@example.com", role: "super_admin" })).json()).toEqual({ how: "invited" });
-    expect((await (await send("root", "GET", "/v1/dev/team")).json()).items).toMatchObject([{ email: "new@example.com", role: "super_admin" }]);
+    const team = await (await send("root", "GET", "/v1/dev/team")).json();
+    expect(team.items).toMatchObject([{ email: "new@example.com", role: "super_admin", invitedByHandle: "root" }]);
+    expect(team.members.map((u: { handle: string }) => u.handle)).toEqual(["root", "adm", "joe"]);
     expect((await send("root", "DELETE", "/v1/dev/team/new%40example.com")).status).toBe(204);
     expect((await send("root", "POST", "/v1/dev/team", { email: "nope", role: "admin" })).status).toBe(400);
     expect((await send("root", "POST", "/v1/dev/team", { email: "a@b.co", role: "user" })).status).toBe(400);
@@ -122,6 +136,9 @@ describe("system, flags, maintenance, logs", () => {
     const backup = await send("root", "POST", "/v1/dev/system/backup");
     expect(backup.status).toBe(201);
     expect((await backup.json()).file).toMatch(/^backups\/market-.+\.db$/);
+    const after = await (await send("root", "GET", "/v1/dev/system")).json();
+    expect(after.backups.count).toBe(s.backups?.count === undefined ? 1 : s.backups.count + 1);
+    expect(after.backups.latest.bytes).toBeGreaterThan(0);
   });
 
   test("maintenance blocks writes for everyone but super_admins and is audited by key name", async () => {
@@ -136,9 +153,9 @@ describe("system, flags, maintenance, logs", () => {
     expect(flags.items).toContainEqual({ key: "MAINTENANCE", on: true, fromEnv: false, isDefault: false });
     // no local password accounts here: unset LOCAL_LOGIN defaults to off
     expect(flags.items).toContainEqual({ key: "LOCAL_LOGIN", on: false, fromEnv: false, isDefault: true });
-    expect(await (await send("root", "PUT", "/v1/dev/flags/LOCAL_LOGIN", { on: true })).json()).toEqual({ key: "LOCAL_LOGIN", on: true, fromEnv: false, isDefault: false });
+    expect(await (await send("root", "PUT", "/v1/dev/flags/LOCAL_LOGIN", { on: true, note: "drill" })).json()).toEqual({ key: "LOCAL_LOGIN", on: true, fromEnv: false, isDefault: false });
     expect(listModerationLog(m.db).items.map((e) => e.action)).toContain("featured.set");
-    expect(listModerationLog(m.db).items.filter((e) => e.targetKind === "setting").map((e) => [e.action, e.reason])).toEqual([["setting.change", "LOCAL_LOGIN"], ["setting.change", "MAINTENANCE"]]);
+    expect(listModerationLog(m.db).items.filter((e) => e.targetKind === "setting").map((e) => [e.action, e.reason])).toEqual([["setting.change", "LOCAL_LOGIN: drill"], ["setting.change", "MAINTENANCE"]]);
     expect((await send("root", "PUT", "/v1/dev/flags/NOPE", { on: true })).status).toBe(404);
     expect((await send("root", "PUT", "/v1/dev/flags/GITHUB_LOGIN", { on: "yes" })).status).toBe(400);
   });

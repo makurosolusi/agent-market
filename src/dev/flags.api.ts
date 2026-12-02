@@ -1,7 +1,7 @@
 /**
  * /dev › Flags (super_admin only, plan accounts-roles §6):
  *   GET /v1/dev/flags                 `{items: [{key, on, fromEnv, isDefault}]}`; isDefault = unset, `on` is the default
- *   PUT /v1/dev/flags/{key} {on}      stores "on"/"off" in settings; an env var pins the flag (409)
+ *   PUT /v1/dev/flags/{key} {on, note?}  stores "on"/"off" in settings; an env var pins the flag (409); `note` goes into the audit row
  * REQUIRE_REVIEW (default off) is stored only, never pinned by env; turning it off approves the bots waiting only for review (`approved` in the PUT answer).
  * MAINTENANCE is read per request (writes answer 503 except for super_admins); the others apply after the API rebuilds.
  */
@@ -14,6 +14,7 @@ import { requireStaff, type StaffDeps } from "../admin/admin.guard.ts";
 export const FLAGS = ["MAINTENANCE", "GITHUB_LOGIN", "LOCAL_LOGIN", REQUIRE_REVIEW] as const;
 type Flag = (typeof FLAGS)[number];
 type Env = Record<string, string | undefined>;
+const NOTE_MAX = 500;
 
 export interface FlagsDeps extends StaffDeps {
   env: Env;
@@ -43,9 +44,10 @@ export async function handleDevFlags(req: Request, d: FlagsDeps): Promise<Respon
   const b = await readBody(req);
   if (b instanceof Response) return b;
   if (typeof b.on !== "boolean") return fail(400, "bad_field", "on must be true or false", { field: "on" });
+  const note = typeof b.note === "string" ? b.note.trim().slice(0, NOTE_MAX) : "";
   const approved = d.db.transaction(() => {
     setSettings(d.db, { [key]: b.on ? "on" : "off" });
-    logModeration(d.db, { actorId: p.user.id, action: "setting.change", targetKind: "setting", targetId: 0, reason: key });
+    logModeration(d.db, { actorId: p.user.id, action: "setting.change", targetKind: "setting", targetId: 0, reason: note ? `${key}: ${note}` : key });
     return key === REQUIRE_REVIEW && !b.on ? approveReviewOnly(d.db, p.user.id) : undefined;
   })();
   d.onChange?.();
