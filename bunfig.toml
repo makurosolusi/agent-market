@@ -1,2 +1,10 @@
+# Don't auto-install peer deps: bun-plugin-tailwind peers on `bun`, which would put the npm `bun` executable in node_modules/.bin.
+[install]
+peer = false
+
+# Dev mode: Tailwind for HTML imports served by Bun.serve.
+[serve.static]
+plugins = ["bun-plugin-tailwind"]
+
 [test]
 root = "test"
