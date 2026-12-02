@@ -18,6 +18,8 @@ export interface BuilderConfig {
 // Model id and list prices checked 2026-12-02 against https://platform.claude.com/docs/en/about-claude/models/overview
 // (Claude Sonnet 5.5: id `claude-sonnet-5-5`, $2 in / $10 out per MTok).
 export const DEFAULT_MODEL = "claude-sonnet-5-5";
+// Sonnet 5.5 drafts need ~2200 output tokens; 2000 cut the tool input off mid-way (missing prompt and tools).
+export const DEFAULT_MAX_OUTPUT_TOKENS = 4000;
 export const DEFAULT_BASE_URL = "https://api.anthropic.com";
 export type AuthHeader = "x-api-key" | "bearer";
 
@@ -38,7 +40,7 @@ export function loadBuilderConfig(env: Record<string, string | undefined>): Buil
     authHeader: env.BUILDER_AUTH_HEADER === "bearer" ? "bearer" : "x-api-key",
     userDailyDrafts: num(env.BUILDER_USER_DAILY_DRAFTS, 10),
     dailyUsdCap: num(env.BUILDER_DAILY_USD_CAP, 5),
-    maxOutputTokens: num(env.BUILDER_MAX_OUTPUT_TOKENS, 2000),
+    maxOutputTokens: num(env.BUILDER_MAX_OUTPUT_TOKENS, DEFAULT_MAX_OUTPUT_TOKENS),
     // ponytail: list prices are config, not fetched; keep them in sync with the model's price sheet.
     priceInPerMtok: num(env.BUILDER_PRICE_IN_PER_MTOK, 2),
     priceOutPerMtok: num(env.BUILDER_PRICE_OUT_PER_MTOK, 10),
