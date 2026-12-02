@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { issueToken } from "../src/auth/api.token.ts";
-import { getIndex, getAgent, getVersion, listModerationLog } from "../src/db/index.ts";
+import { createReport, getIndex, getAgent, getVersion, listModerationLog } from "../src/db/index.ts";
 import { handleAdmin } from "../src/publish/admin.api.ts";
 import { handlePublish } from "../src/publish/publish.api.ts";
 import type { PublishDeps } from "../src/publish/publish.http.ts";
@@ -160,5 +160,45 @@ describe("publish", () => {
       expect.objectContaining({ id: "alice/code-reviewer", version: "1.0.1", reason: "reported" }),
     ]);
     expect(listModerationLog(d.db).items.filter((e) => e.action === "yank")).toHaveLength(2);
+  });
+  test("icon fields are validated on create and stored", async () => {
+    const SHA = "a".repeat(64);
+    for (const bad of [{ iconKind: "curated", iconRef: "nope:teal" }, { iconKind: "curated", iconRef: "bug:teal:x" }, { iconKind: "png", iconRef: "abc" }, { iconKind: "gif", iconRef: "x" }, { iconRef: SHA }]) {
+      const r = await pub("POST", "/v1/agents", "alice", { ...listing, ...bad });
+      expect(r.status).toBe(400);
+    }
+    expect((await pub("POST", "/v1/agents", "alice", { ...listing, iconKind: "png", iconRef: SHA })).status).toBe(201);
+    expect(getAgent(d.db, "alice", "code-reviewer")).toMatchObject({ iconKind: "png", iconRef: SHA });
+    expect((await pub("POST", "/v1/agents", "alice", { ...listing, slug: "other", iconKind: "curated", iconRef: "bug:teal" })).status).toBe(201);
+    expect(getAgent(d.db, "alice", "other")).toMatchObject({ iconKind: "curated", iconRef: "bug:teal" });
+  });
+
+  test("PATCH listing: owner edits title, summary, category and icon; others are refused; bad fields are 400", async () => {
+    await pub("POST", "/v1/agents", "alice", listing);
+    const path = "/v1/agents/alice/code-reviewer";
+    const ok = await pub("PATCH", path, "alice", { title: "New Name", summary: "New text", category: "docs", tags: ["a"], iconKind: "curated", iconRef: "shield:blue" });
+    expect(ok.status).toBe(204);
+    expect(getAgent(d.db, "alice", "code-reviewer")).toMatchObject({ title: "New Name", summary: "New text", category: "docs", tags: ["a"], iconRef: "shield:blue", license: "MIT" });
+    expect((await pub("PATCH", path, "bob", { title: "Hijack" })).status).toBe(403);
+    expect((await pub("PATCH", path, "mia", { title: "Hijack" })).status).toBe(403);
+    expect((await pub("PATCH", path, "alice", { title: "" })).status).toBe(400);
+    expect((await pub("PATCH", path, "alice", { iconKind: "png", iconRef: "zz" })).status).toBe(400);
+    expect((await pub("PATCH", "/v1/agents/alice/missing", "alice", { title: "x" })).status).toBe(404);
+    expect(getAgent(d.db, "alice", "code-reviewer")!.title).toBe("New Name");
+  });
+  test("admin reports: moderators list open reports with a readable target and resolve them; others get 403", async () => {
+    await pub("POST", "/v1/agents", "alice", listing);
+    createReport(d.db, { targetKind: "agent", targetId: 1, reporterId: 2, reason: "spam", note: "buy now" });
+    expect((await adm("GET", "/v1/admin/reports", "bob")).status).toBe(403);
+    const list = await (await adm("GET", "/v1/admin/reports", "mia")).json();
+    expect(list.items).toHaveLength(1);
+    expect(list.items[0]).toMatchObject({ target: "alice/code-reviewer", reason: "spam", note: "buy now", targetKind: "agent" });
+    const id = list.items[0].id;
+    expect((await adm("POST", `/v1/admin/reports/${id}/resolve`, "bob", { outcome: "dismissed" })).status).toBe(403);
+    expect((await adm("POST", `/v1/admin/reports/${id}/resolve`, "mia", { outcome: "maybe" })).status).toBe(400);
+    expect((await adm("POST", `/v1/admin/reports/${id}/resolve`, "mia", { outcome: "dismissed" })).status).toBe(204);
+    expect((await (await adm("GET", "/v1/admin/reports", "mia")).json()).items).toHaveLength(0);
+    expect((await adm("POST", `/v1/admin/reports/${id}/resolve`, "mia", { outcome: "dismissed" })).status).toBe(404);
+    expect(listModerationLog(d.db).items.map((e) => e.action)).toContain("report-dismissed");
   });
 });

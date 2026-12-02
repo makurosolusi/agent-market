@@ -13,6 +13,8 @@ export interface BuilderConfig {
   priceOutPerMtok: number;
 }
 
+// Model id and list prices checked 2026-12-02 against https://platform.claude.com/docs/en/about-claude/models/overview
+// (Claude Sonnet 5.5: id `claude-sonnet-5-5`, $2 in / $10 out per MTok).
 const DEFAULT_MODEL = "claude-sonnet-5-5";
 const num = (v: string | undefined, d: number): number => (v !== undefined && v !== "" && Number.isFinite(Number(v)) ? Number(v) : d);
 
@@ -27,8 +29,8 @@ export function loadBuilderConfig(env: Record<string, string | undefined>): Buil
     dailyUsdCap: num(env.BUILDER_DAILY_USD_CAP, 5),
     maxOutputTokens: num(env.BUILDER_MAX_OUTPUT_TOKENS, 2000),
     // ponytail: list prices are config, not fetched; keep them in sync with the model's price sheet.
-    priceInPerMtok: num(env.BUILDER_PRICE_IN_PER_MTOK, 3),
-    priceOutPerMtok: num(env.BUILDER_PRICE_OUT_PER_MTOK, 15),
+    priceInPerMtok: num(env.BUILDER_PRICE_IN_PER_MTOK, 2),
+    priceOutPerMtok: num(env.BUILDER_PRICE_OUT_PER_MTOK, 10),
   };
 }
 
