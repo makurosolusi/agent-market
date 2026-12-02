@@ -1,11 +1,27 @@
 /** Edit mode: a published bot back into the builder form, what changed, and the next version number. */
 import type { AgentDetail } from "../../contract/contract.types.ts";
+import { FORBIDDEN_KEYS } from "../../publish/agent.lint.ts";
 import { parseAgentMd } from "../../publish/agent.parse.ts";
 import { agentMdOf, descriptionOf, emptyForm, splitDescription, tagList, type BotForm } from "./builder.form.ts";
 
 export type Bump = "patch" | "minor" | "major";
 export const BUMPS: Bump[] = ["patch", "minor", "major"];
 export const BUMP_HINT: Record<Bump, string> = { patch: "Fixes and wording", minor: "New behaviour or tools", major: "Changes what it does" };
+
+const FORM_KEYS = ["name", "description", "tools", "model", "effort"];
+
+/** Raw frontmatter lines of the keys the form does not own (kept across edits); the keys lint refuses are dropped. */
+export function extraFmOf(md: string): string {
+  const out: string[] = [];
+  let keep = false;
+  for (const l of md.replace(/^\uFEFF/, "").split(/\r?\n/).slice(1)) {
+    if (l.trim() === "---") break;
+    const key = /^([A-Za-z_][\w-]*)\s*:/.exec(l)?.[1];
+    if (key) keep = !FORM_KEYS.includes(key) && !(FORBIDDEN_KEYS as readonly string[]).includes(key);
+    if (keep && l.trim() && !l.trim().startsWith("#")) out.push(l);
+  }
+  return out.join("\n");
+}
 
 /** Form for a published bot: listing fields from the detail, job / prompt / tools from its latest agent.md. */
 export function formFromAgent(a: AgentDetail, md: string): BotForm {
@@ -15,6 +31,7 @@ export function formFromAgent(a: AgentDetail, md: string): BotForm {
   return {
     ...emptyForm(), title: a.title, slug: a.id.split("/")[1]!, slugEdited: true, icon: a.icon, category: a.category, tags: a.tags.join(", "),
     ...splitDescription(desc), prompt: p.body.replace(/\n$/, ""), tools: tools.map((name) => ({ name, reason: "" })), license: a.license,
+    model: typeof p.fm.model === "string" ? p.fm.model : "", effort: typeof p.fm.effort === "string" ? p.fm.effort : "", extraFm: extraFmOf(md),
   };
 }
 

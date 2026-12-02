@@ -65,6 +65,22 @@ describe("builder + icons through createApp", () => {
     expect(mine.items[0]).toMatchObject({ id: "dana/mine", status: "review", versions: [{ version: "1.0.0", yanked: null, review: "pending" }] });
   });
 
+  test("GET /v1/me/agents/{a}/{s}: the owner reads an in-review bot (public API hides it); others are refused; no download is counted", async () => {
+    const other = m.store.upsertUser({ githubId: 502, handle: "eve", displayName: "eve", avatarUrl: null });
+    const eve = { authorization: `Bearer ${issueToken(m.store, other.id, "t", ["publish"], Date.now()).token}` };
+    expect((await m.get("/v1/agents/dana/mine")).status).toBe(404);
+    expect((await m.get("/v1/me/agents/dana/mine", { headers: { origin: ORIGIN } })).status).toBe(401);
+    const r = await m.get("/v1/me/agents/dana/mine", { headers: auth });
+    expect(r.status).toBe(200);
+    const j = await r.json();
+    expect(j).toMatchObject({ review: "pending", agent: { id: "dana/mine", latestVersion: "1.0.0" } });
+    expect(j.agentMd).toContain("name: mine");
+    expect((await m.get("/v1/me/agents/dana/mine", { headers: eve })).status).toBe(403);
+    expect((await m.get("/v1/me/agents/dana/nope", { headers: auth })).status).toBe(404);
+    const mine = await (await m.get("/v1/me/agents", { headers: auth })).json();
+    expect(mine.items[0].downloads).toBe(0);
+  });
+
   test("POST /v1/icons stores a sanitised PNG and GET /assets/icons/<sha>.png serves it", async () => {
     const up = await m.get("/v1/icons", { method: "POST", headers: { ...auth, "content-type": "image/png" }, body: png() as BodyInit });
     expect(up.status).toBe(201);

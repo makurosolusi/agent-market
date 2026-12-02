@@ -1,20 +1,20 @@
 import { useState } from "react";
 import type { AgentDetail } from "../../contract/contract.types.ts";
-import { listMyAgents, type Me } from "@/lib/account.client.ts";
+import { type Me } from "@/lib/account.client.ts";
 import { unarchiveBot } from "@/pages/profile/profile.client.ts";
-import { getAgentMd, patchListing, publishVersion } from "@/lib/builder.client.ts";
+import { getMyAgent, patchListing, publishVersion } from "@/lib/builder.client.ts";
 import { agentMdOf, FIELD_OF_ERROR, formFindings, STEP_LABEL, type BotForm, type FieldKey, type Finding, type Step } from "@/lib/builder.form.ts";
 import { BUMP_HINT, BUMPS, bumpVersion, changesOf, formFromAgent, listingOf, type Bump } from "@/lib/builder.edit.ts";
-import { getAgent, MarketError } from "@/lib/market.client.ts";
+import { MarketError } from "@/lib/market.client.ts";
 import { agentHref } from "@/lib/path.route.ts";
 import { useAsync } from "@/lib/use.async.ts";
-import { EmptyState, ErrorState, StatusPage } from "@/components/state.views.tsx";
+import { ErrorState, StatusPage } from "@/components/state.views.tsx";
 import { isAdmin } from "@/components/require.role.tsx";
 import { SECTIONS } from "@/components/builder.sections.tsx";
 import { blockingCount, fixLabel, ReviewSection } from "@/components/builder.review.tsx";
 import { BuilderPreview } from "@/components/builder.preview.tsx";
 import { Field, inputCls } from "@/components/builder.fields.tsx";
-import { ghostBtn, primaryBtn } from "@/components/builder.start.tsx";
+import { primaryBtn } from "@/components/builder.start.tsx";
 import { StepFooter, StepNav, useLeaveGuard, useLint, useStepFocus } from "@/components/builder.steps.tsx";
 
 const EDIT_STEPS = ["identity", "job", "instructions", "tools", "review"] as const satisfies readonly Step[];
@@ -26,25 +26,15 @@ export function BuilderEditPage({ id, me }: { id: string; me: Me }) {
   const [retry, setRetry] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const s = useAsync(async (signal) => {
-    try {
-      const agent = await getAgent(id, signal, undefined, "no-store");
-      return { agent, form: formFromAgent(agent, await getAgentMd(id, agent.latestVersion, signal)) };
-    } catch (e) {
-      // The public detail hides a bot that is not listed yet; the author's own list says whether it is waiting for review.
-      if (e instanceof MarketError && e.status === 404 && (await listMyAgents())?.items.some((a) => a.id === id)) return { pending: true as const };
-      throw e;
-    }
+    const { agent, agentMd } = await getMyAgent(id, signal);
+    return { agent, form: formFromAgent(agent, agentMd) };
   }, id, retry);
   if (s.state === "loading") return <div role="status" aria-label="Loading bot" className="h-64 animate-pulse rounded-xl border bg-muted" />;
   if (s.state === "error") {
     if (s.error instanceof MarketError && s.error.code === "deleted") return <StatusPage code={404} title="This bot was deleted" hint={`${id} was deleted and can't be edited. An admin can restore it for 30 days.`} />;
+    if (s.error instanceof MarketError && s.error.status === 403) return <StatusPage code={403} title="You can't edit this bot" hint="Only its author can change it." />;
     if (s.error instanceof MarketError && s.error.status === 404) return <StatusPage code={404} title="Bot not found" hint={`There is no bot ${id}.`} />;
     return <ErrorState message={s.error.message} onRetry={() => setRetry((n) => n + 1)} />;
-  }
-  if ("pending" in s.data) {
-    return <EmptyState title="Waiting for review" hint="A moderator checks this bot before it is listed. You can edit it once it is approved; track it under Profile → My bots.">
-      <a href="/profile/bots" className={`${ghostBtn} mt-3`}>My bots</a>
-    </EmptyState>;
   }
   const own = s.data.agent.author.handle === me.handle;
   if (!own && !isAdmin(me)) return <StatusPage code={403} title="You can't edit this bot" hint="Only its author can change it." />;

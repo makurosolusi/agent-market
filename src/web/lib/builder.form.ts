@@ -24,6 +24,11 @@ export interface BotForm {
   prompt: string;
   tools: { name: string; reason: string }[];
   license: string;
+  /** Optional advanced frontmatter, written only when set. */
+  model: string;
+  effort: string;
+  /** Raw frontmatter lines of every other key a previous version carried (e.g. `color`), kept as they were. */
+  extraFm: string;
 }
 
 /** What the author asks the AI for: the goal plus optional structured hints. */
@@ -80,6 +85,7 @@ export function splitDescription(d: string): Pick<BotForm, "does" | "when" | "no
 export const emptyForm = (): BotForm => ({
   title: "", slug: "", slugEdited: false, icon: { kind: "bot", ...DEFAULT_BOT } as AgentIcon, category: CATEGORIES[0], tags: "",
   does: "", when: "", notFor: "", prompt: `You are ...\n\n## Steps\n1. ...\n\n${STATUS_SECTION}\n`, tools: [{ name: "Read", reason: "" }], license: "MIT",
+  model: "", effort: "", extraFm: "",
 });
 
 /** Editable form from the AI draft. */
@@ -92,9 +98,14 @@ export const formFromDraft = (d: Draft): BotForm => ({
 export const withTitle = (f: BotForm, title: string): BotForm => ({ ...f, title, slug: f.slugEdited ? f.slug : slugify(title) });
 export const tagList = (tags: string) => tags.split(",").map((s) => s.trim()).filter(Boolean).slice(0, TAGS_MAX);
 
-/** agent.md exactly as the server assembles it (src/builder/builder.service.ts buildAgentMd): name, description, tools, then the prompt. */
+const fmScalar = (v: string) => (/^[\w.[\]-]+$/.test(v) ? v : JSON.stringify(v));
+/** Optional `key: value` lines (model, effort) then the preserved extra keys; empty when none are set. */
+const advancedFm = (f: BotForm) =>
+  [f.model?.trim() && `model: ${fmScalar(f.model.trim())}`, f.effort?.trim() && `effort: ${fmScalar(f.effort.trim())}`, f.extraFm?.trim()].filter(Boolean).map((l) => `${l}\n`).join("");
+
+/** agent.md as the server assembles it (src/builder/builder.service.ts buildAgentMd): name, description, tools, any advanced keys, then the prompt. */
 export const agentMdOf = (f: BotForm) =>
-  `---\nname: ${f.slug}\ndescription: ${JSON.stringify(descriptionOf(f))}\ntools: ${f.tools.map((t) => t.name).join(", ")}\n---\n${f.prompt}\n`;
+  `---\nname: ${f.slug}\ndescription: ${JSON.stringify(descriptionOf(f))}\ntools: ${f.tools.map((t) => t.name).join(", ")}\n${advancedFm(f)}---\n${f.prompt}\n`;
 
 /** Hints for the AI from the structured start inputs. */
 export function hintsOf(s: StartInput): string {

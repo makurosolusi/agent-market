@@ -109,6 +109,17 @@ export function ToolsSection({ form, set, findings }: SectionProps) {
           </ul>
         </fieldset>
       ))}
+      <details className="rounded-xl border p-3" open={!!(form.model || form.effort)}>
+        <summary className="cursor-pointer text-sm font-medium">Advanced (optional)</summary>
+        <div className="mt-3 grid gap-4 sm:grid-cols-2">
+          <Field label="Model" hint="Leave empty to use the hirer's default, e.g. sonnet, opus or haiku.">
+            <input value={form.model ?? ""} onChange={(e) => set({ ...form, model: e.target.value })} className={inputCls} placeholder="inherit" />
+          </Field>
+          <Field label="Effort" hint="How hard it thinks, e.g. low, medium or high. Empty keeps the default.">
+            <input value={form.effort ?? ""} onChange={(e) => set({ ...form, effort: e.target.value })} className={inputCls} placeholder="default" />
+          </Field>
+        </div>
+      </details>
     </StepSection>
   );
 }

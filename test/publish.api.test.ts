@@ -137,6 +137,16 @@ describe("publish", () => {
     expect((await hooks.json()).error).toMatchObject({ code: "forbidden_key", field: "hooks" });
   });
 
+  test("extra frontmatter keys (model, color, effort) publish; hooks / mcpServers / permissionMode stay refused", async () => {
+    await pub("POST", "/v1/agents", "alice", listing);
+    expect((await publish("1.0.0", "alice", "code-reviewer", GOOD.replace("tools:", "model: sonnet\ncolor: blue\neffort: high\ntools:"))).status).toBe(202);
+    for (const k of ["hooks", "mcpServers", "permissionMode"]) {
+      const r = await publish("1.0.1", "alice", "code-reviewer", GOOD.replace("tools:", `${k}: x\ntools:`));
+      expect(r.status).toBe(400);
+      expect((await r.json()).error.code).toBe("forbidden_key");
+    }
+  });
+
   test("reserved title forces review", async () => {
     await pub("POST", "/v1/agents", "alice", { ...listing, slug: "claude-helper", title: "Claude Helper" });
     expect((await (await publish("1.0.0", "alice", "claude-helper")).json()).reasons).toContain("reserved-name");
