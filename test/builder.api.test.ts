@@ -10,7 +10,7 @@ const MODEL_INPUT = {
   name: "A11y Reviewer", description: "Use when reviewing React components for accessibility problems. Not for visual design critique.",
   prompt: "# Role\nYou review components.\n## Steps\nRead the files.\n## Output format\nA list.\n## Limits\nRead only.",
   tools: [{ name: "Read", reason: "read components" }, { name: "Grep", reason: "find usages" }, { name: "mcp__evil", reason: "x" }, { name: "Bash", reason: "run" }],
-  category: "review", tags: ["a11y"], icon: { name: "shield", color: "teal" },
+  category: "review", tags: ["a11y"], icon: { name: "imp", color: "teal" },
 };
 
 let calls = 0;
@@ -53,7 +53,7 @@ describe("builder", () => {
     expect(j.findings.issues).toEqual([]);
     expect(j.draft.tools.map((t: { name: string }) => t.name)).toEqual(["Read", "Grep", "Bash"]);
     expect(j.draft.name).toBe("a11y-reviewer");
-    expect(j.draft.iconRef).toBe("shield:teal");
+    expect(j.draft.iconRef).toBe("imp:teal");
     expect(j.draft.prompt).toContain("STATUS: DONE | PARTIAL | BLOCKED | FAILED");
     expect(seen!.headers["x-api-key"]).toBe("sk-test");
     expect(seen!.body.system).not.toContain("reviews React components");

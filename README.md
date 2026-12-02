@@ -5,7 +5,7 @@ A small marketplace for Claude Code subagents. Authors publish an agent (an `age
 - **Read API** under `/v1` (agents, signed manifests, files, a signed index with a revoked list). The wire contract is in [docs/contract.md](docs/contract.md); the code in `src/contract/` is the source of truth.
 - **Authors** sign in with a local account (GitHub sign-in is coming later), write an agent by hand or with the AI builder, pick an icon, publish versions and yank them if needed.
 - **Moderators** work through a review queue, reports and a moderation log in the web UI.
-- **Web UI** (React, hash routes): Browse, agent detail, Build, My agents, Moderation, Settings (admins), About and privacy.
+- **Web UI** (React, hash routes): Browse, agent detail, Build, Bots (the 30 robot faces agent icons use; the kit in `src/web/bots` is synced from claude-manager, do not edit it here), My agents, Moderation, Settings (admins), About and privacy.
 
 Agents run with your tools. Review before hiring.
 

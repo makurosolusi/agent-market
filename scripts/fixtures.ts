@@ -50,7 +50,7 @@ const SAMPLES: Sample[] = [
   {
     author: "acme", slug: "test-writer", version: "1.2.0", keyId: "test-2026-a", expect: "ok",
     title: "Test Writer", summary: "Writes focused unit tests for a changed module and runs them.",
-    category: "testing", tags: ["tests"], icon: { kind: "curated", name: "flask-conical", color: "green" },
+    category: "testing", tags: ["tests"], icon: { kind: "bot", name: "tester", color: "teal" },
     tools: ["Read", "Write", "Edit", "Bash"], downloads: 310, rating: { average: 4, count: 5 },
     description: "Use when a module lacks tests for new behaviour. Not for end-to-end suites.",
     prompt: "You write unit tests with real assertions using the project's runner, then run them and report results.",

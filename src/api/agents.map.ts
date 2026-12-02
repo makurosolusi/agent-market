@@ -1,11 +1,16 @@
-import { ICON_COLORS, type AgentDetail, type AgentIcon, type AgentRequires, type AgentSummary, type VersionEntry } from "../contract/contract.types.ts";
+import { ICON_COLORS, type BotIconId, type IconColor, type AgentDetail, type AgentIcon, type AgentRequires, type AgentSummary, type VersionEntry } from "../contract/contract.types.ts";
 import type { Agent, StoredVersion, VersionMeta } from "../db/index.ts";
+import { BOT_REF_PREFIX, botRef } from "../icons/icon.curated.ts";
 
 const DEFAULT_ICON: AgentIcon = { kind: "curated", name: "bot", color: "slate" };
 
-/** icon_ref is "<lucide-id>:<color>" for curated icons and the sha256 for png; anything unreadable falls back to the default. */
+/** icon_ref is "<lucide-id>:<color>" for curated icons, "bot:<bot-id>:<color>" for bot icons (stored as curated) and the sha256 for png; anything unreadable falls back to the default. */
 export function iconOf(a: Pick<Agent, "iconKind" | "iconRef">): AgentIcon {
   if (a.iconKind === "png") return /^[0-9a-f]{64}$/.test(a.iconRef) ? { kind: "png", sha256: a.iconRef } : DEFAULT_ICON;
+  if (a.iconRef.startsWith(BOT_REF_PREFIX)) {
+    const [name, color] = a.iconRef.slice(BOT_REF_PREFIX.length).split(":");
+    return botRef(name, color) ? { kind: "bot", name: name as BotIconId, color: color as IconColor } : DEFAULT_ICON;
+  }
   const [name, color] = a.iconRef.split(":");
   return name && ICON_COLORS.includes(color as never) ? { kind: "curated", name, color: color as (typeof ICON_COLORS)[number] } : DEFAULT_ICON;
 }

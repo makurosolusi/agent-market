@@ -23,7 +23,7 @@ An agent package is a folder:
 `market.json` fields (`MarketJson`): `schema` (1), `kind` ("agent"), `type` ("worker"; v1 lists worker agents only), `id` ("author/slug", lowercase kebab, author at most 39 chars, slug at most 64), `version` (semver), `title` (at most 80), `summary` (at most 280), `author` (`handle`, optional `url`), `license` (SPDX expression; "NONE" and "NOASSERTION" are refused), `category`, `tags` (at most 10), optional `persona`, `icon`, `requires`, optional `changelog`, `homepage`, `repository`, `sha256`.
 
 - `id`'s author part must equal `author.handle`.
-- `icon` is either `{ kind: "curated", name: <lucide icon id>, color: <one of ICON_COLORS> }` or `{ kind: "png", sha256 }` (served from `/assets/icons/<sha256>.png`).
+- `icon` is one of `{ kind: "bot", name: <one of BOT_ICON_IDS>, color: <one of ICON_COLORS> }` (a robot face from the bot kit, the same 30 faces claude-manager draws; added in /v1, the builder default), `{ kind: "curated", name: <lucide icon id>, color: <one of ICON_COLORS> }` (legacy, still served and rendered) or `{ kind: "png", sha256 }` (served from `/assets/icons/<sha256>.png`). Clients older than the `bot` kind reject agents that carry one; update the contract copy (claude-manager: `scripts/market-contract.sync.ts`).
 - `requires.tools` is mandatory and non-empty, and must equal the `tools` line of the agent.md frontmatter. `requires.mcpServers` and `requires.models` are declarations; `requires.claudeCode` is a semver range.
 - `sha256` is computed by the market; a value supplied by the author is ignored.
 
@@ -58,7 +58,7 @@ Not used by claude-manager; documented so other clients can build on it. Writes 
 | `POST /v1/builder/draft` `{goal, kind: "worker", hints?}` | `{draft, findings}`. 503 `builder_disabled` without `ANTHROPIC_API_KEY`; 429 `rate_limited` (3 per minute), `draft_limit` (per user per day) or `builder_budget` (global daily USD cap) |
 | `POST /v1/icons` (PNG body or multipart field `file`) | Sanitised, stored by hash; answers `{sha256, iconKind: "png", iconRef, url}`. 64 to 256 px square, at most 100 KB |
 | `GET /assets/icons/{sha256}.png` | Public, immutable, `nosniff`, no cookies |
-| `POST /v1/agents` | Creates a listing. Optional `iconKind` + `iconRef`: `curated` with `"<lucide-id>:<color>"` (default `wrench:slate`) or `png` with the sha256 from `POST /v1/icons` |
+| `POST /v1/agents` | Creates a listing. Optional `iconKind` + `iconRef`: `bot` with `"<bot-id>:<color>"` (BOT_ICON_IDS), `curated` with `"<lucide-id>:<color>"` (default `wrench:slate`) or `png` with the sha256 from `POST /v1/icons` |
 | `PATCH /v1/agents/{a}/{s}` | Owner only. Any of `title`, `summary`, `category`, `tags`, `license`, `homepage`, `repository`, `iconKind` + `iconRef`. 204 on success |
 | `GET /v1/me/agents` | Your own agents in every status with their versions (`yanked`, `review`: `pending`, `approved`, `rejected` or null) |
 

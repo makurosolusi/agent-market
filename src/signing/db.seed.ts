@@ -1,6 +1,7 @@
 /** Seeds a market database from agent packages: creates the author and agent, stores the signed version and lists it. */
 import type { Database } from "bun:sqlite";
 import { approveQueueItem, createAgent, getAgent, getUserByHandle, listPending, publishVersion, upsertGithubUser } from "../db/index.ts";
+import { storedIcon } from "../icons/icon.curated.ts";
 import type { Signer } from "./key.store.ts";
 import { importTree, type ImportedAgent } from "./package.import.ts";
 
@@ -15,7 +16,7 @@ export function seedAgent(db: Database, a: ImportedAgent): void {
   const slug = market.id.split("/")[1]!;
   const agent = getAgent(db, author.handle, slug) ?? createAgent(db, {
     authorId: author.id, slug, title: market.title, summary: market.summary, category: market.category, tags: market.tags, license: market.license,
-    iconKind: market.icon.kind, iconRef: market.icon.kind === "png" ? market.icon.sha256 : `${market.icon.name}:${market.icon.color}`,
+    ...storedIcon(market.icon),
     homepage: market.homepage ?? null, repository: market.repository ?? null,
   });
   if (db.query("SELECT 1 FROM agent_versions WHERE agent_id = ? AND version = ?").get(agent.id, market.version)) return;

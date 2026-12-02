@@ -2,6 +2,7 @@
    prefers it unless the user chose light, and an explicit [data-theme="dark"] (set before paint by index.html).
    The dark block is written twice because CSS cannot share one rule body between a media query and a selector. */
 @import "tailwindcss";
+@import "./bots/bots.css";
 
 @theme inline {
   --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;

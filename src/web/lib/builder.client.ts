@@ -19,7 +19,7 @@ async function postJson<T>(path: string, body: unknown, init: RequestInit = {}):
 export const requestDraft = (goal: string, hints: string) => postJson<{ draft: Draft; findings: LintReport }>("/v1/builder/draft", { goal, kind: "worker", hints: hints || undefined });
 export const lintAgentMd = (agentMd: string, license: string) => postJson<LintReport>("/v1/publish/lint", { agentMd, meta: { license } });
 
-export interface Listing { slug: string; title: string; summary: string; category: string; tags: string[]; license: string; iconKind: "curated" | "png"; iconRef: string }
+export interface Listing { slug: string; title: string; summary: string; category: string; tags: string[]; license: string; iconKind: "bot" | "curated" | "png"; iconRef: string }
 /** Creates the listing, then publishes version 1.0.0; returns the API status of the version ("listed" or "review"). */
 export async function publishNew(l: Listing, agentMd: string): Promise<{ id: string; status: string }> {
   const created = await postJson<{ id: string }>("/v1/agents", l);
