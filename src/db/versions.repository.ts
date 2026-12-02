@@ -47,6 +47,8 @@ export interface NewVersion {
   createdAt: string;
   /** Extra reasons that force review (scan warn, MCP tool, reserved name). */
   reviewReasons?: string[];
+  /** false = the market does not require review (or the author is staff): list at once, whatever the reasons. Default true. */
+  requireReview?: boolean;
 }
 
 const META_COLS = "id, agent_id, version, sha256, size, tools, requires, changelog, quality_score, signature, key_id, yanked_at, yank_reason, created_at";
@@ -99,9 +101,11 @@ export function publishVersion(db: Database, v: NewVersion): PublishResult {
     const agent = getAgentById(db, v.agentId);
     if (!agent) throw new Error(`publishVersion: agent ${v.agentId} not found`);
     if (agent.status === "removed") throw new Error(`publishVersion: agent ${v.agentId} is removed`);
-    const reasons = [...(v.reviewReasons ?? [])];
-    if (countVersionsByAuthor(db, agent.authorId) < REVIEWED_FIRST_PUBLISHES) reasons.push("first-publishes");
-    if (agent.status === "unlisted" || agent.status === "review") reasons.push(`agent-${agent.status}`);
+    const reasons = v.requireReview === false ? [] : [...(v.reviewReasons ?? [])];
+    if (v.requireReview !== false) {
+      if (countVersionsByAuthor(db, agent.authorId) < REVIEWED_FIRST_PUBLISHES) reasons.push("first-publishes");
+      if (agent.status === "unlisted" || agent.status === "review") reasons.push(`agent-${agent.status}`);
+    }
 
     const json = (x: unknown) => (x == null ? null : JSON.stringify(x));
     const res = db.query(
@@ -117,7 +121,7 @@ export function publishVersion(db: Database, v: NewVersion): PublishResult {
       if (agent.status === "draft") setAgentStatus(db, v.agentId, "review");
     } else {
       setLatestVersion(db, v.agentId, v.version);
-      if (agent.status === "draft") setAgentStatus(db, v.agentId, "listed");
+      if (agent.status === "draft" || agent.status === "review") setAgentStatus(db, v.agentId, "listed");
     }
     return { version: getVersion(db, v.agentId, v.version, true)!, queued: reasons.length > 0, reasons };
   })();

@@ -72,6 +72,7 @@ describe("local author accounts", () => {
 
   test("a local author publishes with a session cookie and with an API token", async () => {
     const cookie = cookieOf(await setup(req("POST", "/auth/local/login", { handle: "ann", password: AUTHOR_PW })));
+    setSettings(d.db, { REQUIRE_REVIEW: "on" });
     const pd = { db: d.db, signer: d.signer, cfg: { origin: ORIGIN, githubClientId: "", githubClientSecret: "", sessionTtlMs: 1000 }, store: d.store, now: Date.now };
     const send = (path: string, body: unknown, headers: Record<string, string>) => handlePublish(req("POST", path, body, headers), pd).then((x) => x!);
     const listing = { slug: "code-reviewer", title: "Code Reviewer", summary: "Reviews diffs", category: "review", tags: ["review"], license: "MIT" };

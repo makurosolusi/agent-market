@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { CheckCircle2, Clock } from "lucide-react";
 import { STEP_LABEL, STEP_OF, type Finding, type Step } from "@/lib/builder.form.ts";
 import { agentHref, loginHref } from "@/lib/path.route.ts";
@@ -61,10 +61,26 @@ export function Published({ id, status, onAnother }: { id: string; status: strin
         ? "A moderator checks new authors' first bots and anything the scan flagged. You will see it listed once approved; track it under Profile → My bots."
         : "Your bot is listed in the market."}</p>
       <div className="flex flex-wrap justify-center gap-2">
-        <a href={agentHref(id)} className={primaryBtn}>Open {id}</a>
+        <a href={agentHref(id)} className={primaryBtn}>{review ? `Open ${id}` : "Open"}</a>
+        {!review && <ShareLink id={id} />}
         <a href="/profile/bots" className={ghostBtn}>My bots</a>
         <button type="button" onClick={onAnother} className={ghostBtn}>Create another</button>
       </div>
     </div>
   );
+}
+
+/** Copies the bot's public link; the label says when the browser refused (the link stays openable via Open). */
+function ShareLink({ id }: { id: string }) {
+  const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(`${location.origin}${agentHref(id)}`);
+      setState("copied");
+    } catch (err) {
+      console.warn(`copy share link for ${id} failed`, err);
+      setState("failed");
+    }
+  };
+  return <button type="button" onClick={copy} className={ghostBtn}>{state === "copied" ? "Link copied" : state === "failed" ? "Copy failed" : "Share link"}</button>;
 }

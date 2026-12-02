@@ -3,12 +3,12 @@ import type { Database } from "bun:sqlite";
 import { sha256Hex } from "../contract/contract.signature.ts";
 import { SEMVER } from "../contract/contract.check.ts";
 import type { Agent, PublishResult } from "../db/index.ts";
-import { publishVersion } from "../db/index.ts";
+import { logModeration, publishVersion } from "../db/index.ts";
 import type { Signer } from "../signing/key.store.ts";
 import { isReservedName, lintAgent, semverGreater, type LintIssue, type LintMeta, type LintResult } from "./agent.lint.ts";
 import { scanAgent, type ScanFinding, type ScanResult } from "./agent.scan.ts";
 
-export interface PublishInput { agentMd: string; version: string; changelog?: string; meta?: LintMeta }
+export interface PublishInput { agentMd: string; version: string; changelog?: string; meta?: LintMeta; /** false = list at once (review off, or the author is staff). Default true. */ requireReview?: boolean }
 export interface PublishError {
   status: number;
   code: string;
@@ -62,7 +62,12 @@ export async function publishAgentVersion(db: Database, signer: Signer, agent: A
     agentId: agent.id, version: input.version, body: input.agentMd, sha256, size, tools: lint.tools,
     requires: { tools: lint.tools, mcpServers: [], models: [] }, changelog: input.changelog ?? "",
     scanResult: scan, lintResult: { quality: lint.quality, reviewReasons: lint.reviewReasons }, qualityScore: lint.quality,
-    signature: manifest.signature, keyId: manifest.keyId, createdAt, reviewReasons: [...new Set(reasons)],
+    signature: manifest.signature, keyId: manifest.keyId, createdAt, reviewReasons: [...new Set(reasons)], requireReview: input.requireReview,
   });
+  // Review off: Review-level findings do not queue; the author sees them in `reasons` and the moderation log keeps them.
+  if (input.requireReview === false && reasons.length) {
+    result.reasons = [...new Set(reasons)];
+    logModeration(db, { actorId: agent.authorId, action: "publish.flagged", targetKind: "version", targetId: result.version.id, reason: result.reasons.join(",") });
+  }
   return { ok: true, result, lint, scan };
 }

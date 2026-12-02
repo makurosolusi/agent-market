@@ -14,7 +14,7 @@ export interface DevUser {
 }
 export type UserAction = "ban" | "unban" | "deactivate" | "reactivate" | "delete" | "role" | "signout";
 export interface Invite { email: string; role: "admin" | "super_admin"; createdAt: string }
-export interface Flag { key: string; on: boolean; fromEnv: boolean; isDefault: boolean }
+export interface Flag { key: string; on: boolean; fromEnv: boolean; isDefault: boolean; /** Only in the answer to turning REQUIRE_REVIEW off: bots published from the queue. */ approved?: number }
 export interface LogLine { seq: number; at: string; level: string; kind: "console" | "request"; text: string }
 export interface SystemInfo {
   version: string; bun: string; uptimeSeconds: number; dbSizeBytes: number;

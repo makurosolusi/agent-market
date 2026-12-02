@@ -13,6 +13,7 @@ import { memoryStore } from "./auth.memory.store.ts";
 import { freshDb, user } from "./db.fixture.ts";
 import { GOOD } from "./publish.sample.ts";
 
+import { setSettings } from "../src/settings/settings.store.ts";
 const ORIGIN = "https://market.test";
 const keyPath = join(mkdtempSync(join(tmpdir(), "publish-test-")), "key.json");
 await generateKey(keyPath, "test-key");
@@ -24,6 +25,7 @@ let tok: Record<string, string>;
 // Users are created in the same order in the db and the auth store so their ids agree.
 beforeEach(() => {
   const db = freshDb();
+  setSettings(db, { REQUIRE_REVIEW: "on" });
   const mem = memoryStore();
   d = { db, signer, cfg: { origin: ORIGIN, githubClientId: "", githubClientSecret: "", sessionTtlMs: 1 }, store: mem.store, now: () => 1_000 };
   tok = {};

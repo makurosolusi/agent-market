@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { buildAgentMd } from "../src/builder/builder.service.ts";
 import { KNOWN_TOOLS } from "../src/publish/agent.lint.ts";
 import { Page } from "../src/web/app.tsx";
+import { privateNotice } from "../src/web/pages/detail.page.tsx";
 import {
   agentMdOf, AUTOSAVE_KEY, descriptionOf, emptyForm, EXAMPLES, findingsOf, formFromDraft, hintsOf, loadSaved, localFindings, saveState,
   splitDescription, STATUS_SECTION, TOOL_GROUPS, withTitle, type BotForm,
@@ -179,7 +180,11 @@ describe("editor sections", () => {
     expect(review(true)).toContain("Fix in Job");
     expect(review(false)).toContain("Sign in to publish");
     expect(html(<Published id="me/red-team" status="review" onAnother={noop} />)).toContain("In review");
-    expect(html(<Published id="me/red-team" status="listed" onAnother={noop} />)).toContain("Published");
+    const listed = html(<Published id="me/red-team" status="listed" onAnother={noop} />);
+    expect(listed).toContain("Published");
+    expect(listed).toContain(">Share link<");
+    expect(listed).toContain(">Open<");
+    expect(html(<Published id="me/red-team" status="review" onAnother={noop} />)).not.toContain("Share link");
   });
 
   test("preview renders the real market card with the bot's face, name, purpose, category and tool risk", () => {
@@ -274,5 +279,14 @@ describe("edit mode", () => {
     const h = html(<Page route={{ path: "/build/acme/code-reviewer", params: new URLSearchParams() }} me={{ state: "ready", data: null }} />);
     expect(h).toContain('aria-label="Loading"');
     expect(h).not.toContain("Edit ");
+  });
+});
+
+describe("detail banner for a bot only its owner sees", () => {
+  test("status and queue state map to the notice; public bots have none", () => {
+    expect(privateNotice("review", "pending")).toBe("In review — only you and admins can see this.");
+    expect(privateNotice("unlisted", null)).toBe("Unlisted — only you and admins can see this.");
+    expect(privateNotice("draft", "rejected")).toContain("Rejected");
+    expect(privateNotice("listed", "approved")).toBeNull();
   });
 });
