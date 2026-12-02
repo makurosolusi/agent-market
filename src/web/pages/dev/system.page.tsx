@@ -81,7 +81,7 @@ export function SystemPage({ me }: { me: Me | null }) {
   const backup = () => run("backup", () => backupNow().then((r) => `Backup written: ${r.file}`));
   return (
     <ConsoleShell me={me} current="/dev/system" actions={
-      <button type="button" className={cn(BTN_SM, "min-h-10 bg-primary text-primary-foreground hover:bg-primary/90")} disabled={busy !== "" || sys.state !== "ready" || !sys.data.backups} onClick={backup}><Icons.save aria-hidden className="size-4" />Back up now</button>}>
+      <button type="button" className={cn(BTN_SM, "min-h-11 md:min-h-10 bg-primary text-primary-foreground hover:bg-primary/90")} disabled={busy !== "" || sys.state !== "ready" || !sys.data.backups} onClick={backup}><Icons.save aria-hidden className="size-4" />Back up now</button>}>
       {sys.state === "loading" && <div role="status" aria-label="Loading system info" className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 6 }, (_, i) => <div key={i} className="h-32 animate-pulse rounded-xl border bg-muted" />)}</div>}
       {sys.state === "error" && <ErrorState message={sys.error.message} onRetry={() => setN((x) => x + 1)} />}
       {sys.state === "ready" && <SystemView s={sys.data} busy={busy} onBackup={backup} onPrune={() => run("prune", () => pruneSessions().then((r) => `Removed ${r.removed} expired session${r.removed === 1 ? "" : "s"}.`))} />}

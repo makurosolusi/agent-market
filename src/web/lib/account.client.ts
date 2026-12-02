@@ -33,14 +33,9 @@ export async function sendJson<T>(method: string, path: string, body?: unknown, 
   return j as T;
 }
 
-/** The signed-in user, or null when nobody is signed in (401) or sign-in is off (503). */
+/** The signed-in user, or null when nobody is signed in or sign-in is off; /v1/session answers 200 either way (no 401 in the console). */
 export async function getMe(): Promise<Me | null> {
-  try {
-    return await sendJson<Me>("GET", "/v1/me");
-  } catch (e) {
-    if (e instanceof MarketError && (e.status === 401 || e.status === 503)) return null;
-    throw e;
-  }
+  return (await sendJson<{ user: Me | null }>("GET", "/v1/session"))?.user ?? null;
 }
 
 /** Files a report; `target` is "author/slug" for an agent or the numeric id for a review or comment. */

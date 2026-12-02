@@ -13,7 +13,7 @@ export class MarketError extends Error {
 async function getJson(path: string, signal?: AbortSignal, base = "", cache?: RequestCache): Promise<unknown> {
   let res: Response;
   try {
-    res = await fetch(`${base}${path}`, { signal, cache, headers: { accept: "application/json" } });
+    res = await fetch(`${base}${path}`, { signal, cache: cache ?? "no-cache", headers: { accept: "application/json" } });
   } catch (cause) {
     if (signal?.aborted) throw cause;
     throw new MarketError(0, "network", `Could not reach the market (${path}): ${(cause as Error).message}`);

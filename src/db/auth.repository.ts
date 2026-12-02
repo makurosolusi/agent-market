@@ -11,7 +11,7 @@ const iso = (t: number): string => new Date(t).toISOString();
 
 const toAuthUser = (u: User): AuthUser => ({
   id: u.id, githubId: u.githubId, handle: u.handle, displayName: u.displayName ?? u.handle, avatarUrl: u.avatarUrl,
-  email: u.email, role: u.role, showHiresPublic: u.showHiresPublic, bannedAt: ms(u.bannedAt), deactivatedAt: ms(u.deactivatedAt),
+  email: u.email, role: u.role, showHiresPublic: u.showHiresPublic, bannedAt: ms(u.bannedAt), banReason: u.banReason, deactivatedAt: ms(u.deactivatedAt),
   handleLocked: u.handleLockedAt !== null, createdAt: u.createdAt,
 });
 

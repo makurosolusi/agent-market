@@ -118,7 +118,7 @@ export function TeamPage({ me }: { me: Me | null }) {
   const reload = () => setN((x) => x + 1);
   const revoke = (i: Invite) => setConfirm(revokeConfirm(i, () => removeInvite(i.email).then(() => { toast(`Invite for ${i.email} revoked.`); reload(); }, toastError)));
   return (
-    <ConsoleShell me={me} current="/dev/team" actions={<button type="button" className={cn(BTN_SM, "min-h-10 bg-primary text-primary-foreground hover:bg-primary/90")} onClick={() => setInviting(true)}><Icons.add aria-hidden className="size-4" />Invite member</button>}>
+    <ConsoleShell me={me} current="/dev/team" actions={<button type="button" className={cn(BTN_SM, "min-h-11 md:min-h-10 bg-primary text-primary-foreground hover:bg-primary/90")} onClick={() => setInviting(true)}><Icons.add aria-hidden className="size-4" />Invite member</button>}>
       {team.state === "loading" && <SkeletonRows rows={4} label="Loading team" />}
       {team.state === "error" && <ErrorState message={team.error.message} onRetry={reload} />}
       {team.state === "ready" && <TeamView members={team.data.members} invites={team.data.items} me={me} onRevoke={revoke} />}

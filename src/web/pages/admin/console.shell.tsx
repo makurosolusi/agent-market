@@ -42,7 +42,7 @@ function SideNav({ me, current, onPick }: { me: Me | null; current: string; onPi
             {g.items.map((i) => (
               <li key={i.href}>
                 <a href={i.href} onClick={onPick} aria-current={i.href === current ? "page" : undefined}
-                  className={cn("flex min-h-10 items-center gap-2.5 rounded-md px-2.5 text-sm font-medium text-muted-foreground hover:bg-surface-hover hover:text-foreground",
+                  className={cn("flex min-h-11 md:min-h-10 items-center gap-2.5 rounded-md px-2.5 text-sm font-medium text-muted-foreground hover:bg-surface-hover hover:text-foreground",
                     i.href === current && "bg-muted text-foreground")}>
                   <i.icon aria-hidden className="size-4 shrink-0" />{i.label}
                 </a>
@@ -81,7 +81,7 @@ export function ConsoleShell({ me, current, actions, header = true, children }: 
           <button type="button" onClick={() => setDrawer(true)} aria-label="Open console navigation" aria-expanded={drawer} className={cn(ICON_BTN, "-ml-2 lg:hidden")}><Menu aria-hidden className="size-5" /></button>
           <nav aria-label="Breadcrumb">
             <ol className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
-              <li><a href={area.href} className="hover:text-foreground">{area.label}</a></li>
+              <li><a href={area.href} className="inline-flex min-h-11 items-center hover:text-foreground md:min-h-0">{area.label}</a></li>
               {page && <><li aria-hidden>/</li><li aria-current="page" className="text-foreground">{page.label}</li></>}
             </ol>
           </nav>

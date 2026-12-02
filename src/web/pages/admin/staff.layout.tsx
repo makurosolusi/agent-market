@@ -73,7 +73,7 @@ export function ConfirmDialog({ spec, onClose }: { spec: ConfirmSpec | null; onC
   useEffect(() => {
     const d = ref.current;
     if (!d) return;
-    if (spec && !d.open) { setReason(""); setTyped(""); setChoice(spec.defaultChoice ?? spec.initialChoice ?? ""); d.showModal(); }
+    if (spec && !d.open) { setReason(""); setTyped(""); setChoice(spec.defaultChoice ?? spec.initialChoice ?? ""); d.showModal(); queueMicrotask(() => d.querySelector<HTMLElement>("input:not([type=radio]), textarea")?.focus()); }
     if (!spec && d.open) d.close();
   }, [spec]);
   const pick = choice || spec?.defaultChoice || spec?.initialChoice || "";

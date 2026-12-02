@@ -32,9 +32,11 @@ export const refusal = (status: number, title: string, text: string, cookies: st
     status, headers: withCookies([["Content-Type", "text/html; charset=utf-8"], ["Content-Security-Policy", "default-src 'none'"]], cookies),
   });
 
+const escapeHtml = (s: string): string => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
 /** The refusal page for a banned or deactivated account, or null when it may sign in. */
 export const blocked = (u: AuthUser, cookies: string[]): Response | null =>
-  u.bannedAt ? refusal(403, "Account banned", "This account is banned from the market.", cookies)
+  u.bannedAt ? refusal(403, "Account banned", `This account is banned from the market.${u.banReason ? ` Reason: ${escapeHtml(u.banReason)}` : ""}`, cookies)
     : u.deactivatedAt ? refusal(403, "Account deactivated", "This account is deactivated. Ask a market admin to reactivate it.", cookies) : null;
 
 /** Starts a new session (this browser's old one, if any, is deleted: rotation) and redirects to `location`. */

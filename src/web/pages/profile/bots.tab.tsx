@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icons, STATUS_ICON } from "@/lib/icons.ts";
 import type { MyAgent } from "@/lib/account.client.ts";
 import type { Async } from "@/lib/use.async.ts";
@@ -8,6 +8,7 @@ import { AgentIcon } from "@/components/agent.icon.tsx";
 import { Rating } from "@/components/rating.tsx";
 import { hireCommand } from "@/components/hire.panel.tsx";
 import { EmptyState, ErrorState } from "@/components/state.views.tsx";
+import { clearFlash, DELETED_TEXT, peekFlash } from "./profile.client.ts";
 import { ConfirmDialog, Notice, type ConfirmSpec } from "@/pages/admin/staff.layout.tsx";
 import { BotRowMenu } from "./bot.row.menu.tsx";
 import { VersionsPanel } from "./bot.versions.panel.tsx";
@@ -32,7 +33,7 @@ function BotName({ bot }: { bot: MyAgent }) {
     <div className="flex min-w-0 items-center gap-3">
       <AgentIcon icon={botIcon(bot)} size={40} title={bot.title} />
       <div className="min-w-0">
-        <a href={`/build/${bot.id}`} className="block truncate font-medium hover:underline">{bot.title}</a>
+        <a href={`/build/${bot.id}`} className="flex min-h-11 items-center font-medium hover:underline md:min-h-0"><span className="truncate">{bot.title}</span></a>
         <p className="truncate font-mono text-xs text-muted-foreground">@{bot.id}</p>
       </div>
     </div>
@@ -57,7 +58,8 @@ export function BotsTab({ bots, reload }: { bots: Async<MyAgent[]>; reload: () =
   const [sort, setSort] = useState<BotSort>("updated");
   const [confirm, setConfirm] = useState<ConfirmSpec | null>(null);
   const [panel, setPanel] = useState<string | null>(null);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(() => { const f = peekFlash(); return f ? { ok: true, text: f } : null; });
+  useEffect(clearFlash, []);
   // Keep the last list while a reload runs, so an open panel and the rows do not flash away after an action.
   const last = useRef<MyAgent[] | null>(null);
   if (bots.state === "ready") last.current = bots.data;
@@ -75,7 +77,7 @@ export function BotsTab({ bots, reload }: { bots: Async<MyAgent[]>; reload: () =
     else if (a === "copy") navigator.clipboard.writeText(hireCommand(b.id)).then(() => setMsg({ ok: true, text: "Hire command copied" }), () => setMsg({ ok: false, text: `Could not copy; the command is: ${hireCommand(b.id)}` }));
     else if (a === "delete") setConfirm({
       title: `Delete ${b.title}?`, body: "It leaves the market and every list. People who hired it are told it was deleted. An admin can restore it for 30 days; after that the slug is released.",
-      typeToConfirm: slug, danger: true, confirmLabel: "Delete bot", onConfirm: () => run(botWrites.delete(b, slug), `${b.title} deleted`),
+      typeToConfirm: slug, danger: true, confirmLabel: "Delete bot", onConfirm: () => run(botWrites.delete(b, slug), DELETED_TEXT),
     });
   };
   const onYank = (b: MyAgent, version: string) => setConfirm({
@@ -103,7 +105,7 @@ export function BotsTab({ bots, reload }: { bots: Async<MyAgent[]>; reload: () =
         <div role="group" aria-label="Filter by status" className="inline-flex gap-1 rounded-lg border bg-muted p-1">
           {BOT_FILTERS.map((f) => (
             <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}
-              className={cn("inline-flex min-h-9 items-center gap-1.5 rounded-md px-3 text-sm font-medium whitespace-nowrap text-muted-foreground hover:text-foreground", filter === f && "bg-card text-foreground shadow-sm")}>
+              className={cn("inline-flex min-h-11 md:min-h-9 items-center gap-1.5 rounded-md px-3 text-sm font-medium whitespace-nowrap text-muted-foreground hover:text-foreground", filter === f && "bg-card text-foreground shadow-sm")}>
               {f}<span className="rounded-full bg-background px-1.5 text-xs tabular-nums">{counts[f]}</span>
             </button>
           ))}

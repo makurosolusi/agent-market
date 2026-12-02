@@ -73,16 +73,16 @@ export function LogsPage({ me }: { me: Me | null }) {
   const [last, setLast] = useState<LogLine[] | null>(null);
   useEffect(() => { if (logs.state === "ready") setLast(logs.data.items); }, [logs]);
   const lines = logs.state === "ready" ? logs.data.items : last; // keep the old lines on screen during a refresh
-  const sel = cn(INPUT, "mt-0 min-h-10 w-auto");
+  const sel = cn(INPUT, "mt-0 min-h-11 md:min-h-10 w-auto");
   return (
     <ConsoleShell me={me} current="/dev/logs" actions={
-      <button type="button" aria-pressed={!live} onClick={() => setLive((v) => !v)} className={cn(BTN_SM, "min-h-10")}>
+      <button type="button" aria-pressed={!live} onClick={() => setLive((v) => !v)} className={cn(BTN_SM, "min-h-11 md:min-h-10")}>
         {live ? <><Pause aria-hidden className="size-4" />Pause live</> : <><Play aria-hidden className="size-4" />Resume live</>}
       </button>}>
       <div className="flex flex-wrap items-center gap-2">
         <div role="search" className="relative min-w-0 flex-1 basis-56">
           <Icons.search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <input type="search" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} aria-label="Search log text" placeholder="Search log text" className={cn(INPUT, "mt-0 min-h-10 pl-9")} />
+          <input type="search" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} aria-label="Search log text" placeholder="Search log text" className={cn(INPUT, "mt-0 min-h-11 md:min-h-10 pl-9")} />
         </div>
         <select aria-label="Level" value={f.level} onChange={(e) => setF({ ...f, level: e.target.value })} className={sel}><option value="">All levels</option><option value="error">Error</option><option value="warn">Warn</option><option value="info">Info</option><option value="log">Log</option></select>
         <select aria-label="Source" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })} className={sel}><option value="">All sources</option><option value="request">Request errors</option><option value="console">Console</option></select>

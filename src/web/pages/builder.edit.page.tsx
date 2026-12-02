@@ -76,7 +76,7 @@ function EditForm({ agent, original, own, notice, onSaved }: { agent: AgentDetai
     <div className="space-y-4">
       <header className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="text-2xl font-semibold">Edit {agent.title}</h1>
-        <a href={agentHref(agent.id)} className="text-sm underline">View in market · v{agent.latestVersion}</a>
+        <a href={agentHref(agent.id)} className="inline-flex min-h-11 items-center text-sm underline">View in market · v{agent.latestVersion}</a>
       </header>
       {(agent.archivedAt || err?.code === "archived") && <Archived id={agent.id} canAct={own} onDone={() => onSaved("Unarchived. It is listed again and you can publish new versions.")} />}
       {!own && <p role="note" className="rounded-md bg-warn-bg p-3 text-sm text-warn">You are viewing as an admin. Only the author can save changes.</p>}

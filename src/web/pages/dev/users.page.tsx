@@ -34,7 +34,7 @@ export const usersHref = (f: UserFilters, extra: Record<string, string | undefin
 function Chip({ on, label, n, onClick }: { on: boolean; label: string; n: number; onClick: () => void }) {
   return (
     <button type="button" aria-pressed={on} onClick={onClick}
-      className={cn("inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm hover:bg-surface-hover", on && "border-brand bg-brand/10 text-foreground")}>
+      className={cn("inline-flex min-h-11 md:min-h-9 items-center gap-1.5 rounded-full border px-3 text-sm hover:bg-surface-hover", on && "border-brand bg-brand/10 text-foreground")}>
       {label}<span className="rounded-full bg-muted px-1.5 text-xs tabular-nums text-muted-foreground">{n}</span>
     </button>
   );
@@ -55,10 +55,10 @@ export function UsersToolbar({ f, facets, set }: { f: UserFilters; facets: UserP
       <div className="flex flex-wrap items-center gap-2">
         <div role="search" className="relative min-w-0 flex-1 basis-60">
           <Icons.search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search handle, name or email" placeholder="Search handle, name or email" className={cn(INPUT, "mt-0 min-h-10 pl-9")} />
+          <input type="search" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search handle, name or email" placeholder="Search handle, name or email" className={cn(INPUT, "mt-0 min-h-11 md:min-h-10 pl-9")} />
         </div>
         <label className="flex items-center gap-2 text-sm text-muted-foreground">Sort
-          <select value={f.sort} onChange={(e) => set({ sort: e.target.value })} className={cn(INPUT, "mt-0 min-h-10 w-auto text-foreground")}>
+          <select value={f.sort} onChange={(e) => set({ sort: e.target.value })} className={cn(INPUT, "mt-0 min-h-11 md:min-h-10 w-auto text-foreground")}>
             {Object.entries(USER_SORTS).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
         </label>
@@ -72,7 +72,7 @@ export function UsersToolbar({ f, facets, set }: { f: UserFilters; facets: UserP
           <span className="text-xs font-medium text-muted-foreground">Status</span>
           {(Object.keys(STATUS_LABEL) as UserStatus[]).map((s) => <Chip key={s} on={f.status === s} label={STATUS_LABEL[s]} n={facets?.status[s] ?? 0} onClick={() => set({ status: f.status === s ? "" : s })} />)}
         </div>
-        {filtered && <button type="button" onClick={() => { setQ(""); set({ q: "", role: "", status: "" }); }} className="min-h-9 text-sm text-muted-foreground underline hover:text-foreground">Clear filters</button>}
+        {filtered && <button type="button" onClick={() => { setQ(""); set({ q: "", role: "", status: "" }); }} className="min-h-11 md:min-h-9 text-sm text-muted-foreground underline hover:text-foreground">Clear filters</button>}
       </div>
     </div>
   );
@@ -87,7 +87,7 @@ export function Pagination({ f, total, set }: { f: UserFilters; total: number; s
       <p className="text-muted-foreground" aria-live="polite">Showing {from}–{Math.min(total, f.page * f.size)} of {total}</p>
       <div className="flex items-center gap-2">
         <label className="flex items-center gap-2 text-muted-foreground">Rows per page
-          <select value={f.size} onChange={(e) => set({ size: Number(e.target.value) })} className={cn(INPUT, "mt-0 min-h-9 w-auto text-foreground")}>
+          <select value={f.size} onChange={(e) => set({ size: Number(e.target.value) })} className={cn(INPUT, "mt-0 min-h-11 md:min-h-9 w-auto text-foreground")}>
             {PAGE_SIZES.map((s) => <option key={s}>{s}</option>)}
           </select>
         </label>
@@ -215,7 +215,7 @@ export function UsersPage({ route, me }: { route: Route; me: Me | null }) {
   const data = list.state === "ready" ? list.data : last;
 
   return (
-    <ConsoleShell me={me} current="/dev/users" actions={<a href="/dev/team" className={cn(BTN_SM, "min-h-10 bg-primary text-primary-foreground hover:bg-primary/90")}><Icons.add aria-hidden className="size-4" />Invite member</a>}>
+    <ConsoleShell me={me} current="/dev/users" actions={<a href="/dev/team" className={cn(BTN_SM, "min-h-11 md:min-h-10 bg-primary text-primary-foreground hover:bg-primary/90")}><Icons.add aria-hidden className="size-4" />Invite member</a>}>
       <UsersToolbar f={f} facets={data?.facets ?? null} set={set} />
       {chosen.length > 0 && (
         <div role="region" aria-label="Bulk actions" className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-sm">
@@ -223,7 +223,7 @@ export function UsersPage({ route, me }: { route: Route; me: Me | null }) {
           <button type="button" className={BTN_SM} onClick={() => bulk("signout")}><LogOut aria-hidden className="size-4" />Sign out</button>
           <button type="button" className={BTN_SM} onClick={() => bulk("deactivate")}><UserX aria-hidden className="size-4" />Deactivate</button>
           <button type="button" className={cn(BTN_SM, "border-danger/40 text-danger")} onClick={() => bulk("ban")}><Icons.banned aria-hidden className="size-4" />Ban</button>
-          <button type="button" className="ml-auto min-h-9 text-muted-foreground underline" onClick={() => setSelected(new Set())}>Clear selection</button>
+          <button type="button" className="ml-auto min-h-11 md:min-h-9 text-muted-foreground underline" onClick={() => setSelected(new Set())}>Clear selection</button>
         </div>
       )}
       {!data && list.state === "loading" && <SkeletonRows rows={6} label="Loading users" />}

@@ -19,6 +19,8 @@ export const privateNotice = (status: string, review: string | null): string | n
 async function loadAgent(id: string, signal: AbortSignal) {
   try {
     const agent = await getAgent(id, signal);
+    // An archived bot (seen by its owner or an admin) has no public lists: asking would only log 404s.
+    if (agent.archivedAt) return { agent, extras: NO_EXTRAS, notice: null as string | null };
     const [reviews, comments, hirers] = await Promise.all([getReviews(id, signal), getComments(id, signal), getHirers(id, signal)]);
     return { agent, extras: { reviews: reviews.items, comments: comments.items, hirers: hirers.items }, notice: null as string | null };
   } catch (e) {
@@ -41,6 +43,7 @@ export function DetailPage({ id }: { id: string }) {
   if (r.state === "error") {
     const status = r.error instanceof MarketError ? r.error.status : 0;
     if (status === 404) return <StatusPage code={404} title="Bot not found" hint={`We could not find "${id}". It may not exist, or it is not public yet.`} />;
+    if (status === 410) return <StatusPage code={410} title="Bot gone" hint={r.error instanceof MarketError && r.error.code === "deleted" ? "This bot was deleted by its author." : r.error.message} />;
     return (
       <div>
         <ErrorState message={r.error.message} />

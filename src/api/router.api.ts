@@ -20,7 +20,7 @@ import { handleSocial } from "../social/feedback.write.api.ts";
 import { agentDetailApi, listAgentsApi } from "./agents.api.ts";
 import { apiError, badParam, CACHE, jsonEtag, notFound } from "./api.errors.ts";
 import { indexApi } from "./index.api.ts";
-import { handleMe, handleMyHires } from "./me.api.ts";
+import { handleMe, handleMyHires, sessionApi } from "./me.api.ts";
 import { authenticate } from "../auth/auth.guard.ts";
 import { isAdmin, isSuperAdmin } from "../auth/roles.ts";
 import { listCategories } from "../admin/categories.api.ts";
@@ -78,6 +78,7 @@ export function createApp(d: AppDeps) {
     if (!READ.has(req.method) && path.startsWith("/v1/") && maintenanceBlocks(req)) {
       return apiError(503, "maintenance", "The market is in maintenance mode; changes are paused. Try again later.", undefined, { "Retry-After": "300" });
     }
+    if (path === "/v1/session" && READ.has(req.method)) return sessionApi(req, d.auth);
     if (isAuthPath(path) || path === "/v1/me" || path.startsWith("/v1/me/")) {
       if (!d.auth) return apiError(503, "auth_disabled", "Sign-in is not configured on this market");
       return (isAuthPath(path) ? await handleAuth(req, ip, d.auth) : (await handleMe(req, d.auth)) ?? handleMyHires(req, { db: d.db, cfg: d.auth.cfg, store: d.store, now }) ?? handleMyAgents(req, { db: d.db, cfg: d.auth.cfg, store: d.store, now })) ?? notFound("Unknown route");
@@ -130,11 +131,24 @@ export function createApp(d: AppDeps) {
     }
   };
 
+  /**
+   * Signed-in callers (cookie or bearer) never get a cached copy: owners/admins must see their own change at once.
+   * Anonymous public reads keep the short public cache + ETag; `Vary` keeps shared caches from mixing the two.
+   */
+  const privateIfSignedIn = (req: Request, res: Response): Response => {
+    if (!new URL(req.url).pathname.startsWith("/v1/")) return res;
+    const hasCreds = req.headers.has("cookie") || req.headers.has("authorization");
+    if (!hasCreds && !res.headers.get("cache-control")?.startsWith("public")) return res;
+    if (hasCreds && authenticate(req, d.store, now())) res.headers.set("Cache-Control", "private, no-store");
+    res.headers.append("Vary", "Cookie, Authorization");
+    return res;
+  };
+
   return {
     async handle(req: Request, ip: string): Promise<Response> {
       const path = new URL(req.url).pathname;
       try {
-        const res = await route(req, ip);
+        const res = privateIfSignedIn(req, await route(req, ip));
         // 503 is an expected state (maintenance, sign-in or builder off), not a failure worth a log line
         if (res.status >= 500 && res.status !== 503) recordRequestError(req.method, path, res.status, userIdOf(req), "");
         return res;

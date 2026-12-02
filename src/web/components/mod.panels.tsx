@@ -9,6 +9,15 @@ const BTN = "inline-flex min-h-11 items-center gap-1.5 rounded-md border px-4 te
 const I = "size-4";
 const LIST = "divide-y rounded-xl border bg-card";
 
+const REASON_TEXT: Record<string, string> = {
+  "first-publishes": "First publishes by a new author", "scan-warn": "The safety scan raised a warning", "mcp-tool": "Requests MCP tools",
+  "reserved-name": "Uses a reserved name", "agent-review": "The bot is already under review", "agent-unlisted": "The bot is unlisted",
+};
+/** Plain-text reasons for a queue item's comma-separated tokens; unknown tokens are shown as they are, reports as "Reported ...". */
+export function queueReasonText(reason: string): string {
+  return reason.split(",").map((t) => REASON_TEXT[t] ?? (t.startsWith("reports:") ? `Reported (${t.split(":")[1]})` : t)).join("; ");
+}
+
 /** Pending review queue: approve, or reject with a required reason. Findings come from the publish scan. */
 export function QueuePanel({ items, onApprove, onReject }: { items: QueueItem[]; onApprove: (id: number) => void; onReject: (id: number, reason: string) => void }) {
   const [rejecting, setRejecting] = useState<number | null>(null);
@@ -22,7 +31,7 @@ export function QueuePanel({ items, onApprove, onReject }: { items: QueueItem[];
             {q.agent ? <a className="underline" href={agentHref(q.agent)}>{q.agent}</a> : "unknown agent"}{q.version && <span className="font-mono"> v{q.version}</span>}
             <span className="ml-2 font-normal text-muted-foreground">{shortDate(q.createdAt)}</span>
           </p>
-          <p>Why it is here: <span className="font-mono">{q.reason}</span></p>
+          <p>Why it is here: {queueReasonText(q.reason)}</p>
           {q.scan?.findings?.length ? <ul className="list-disc pl-5 text-muted-foreground">{q.scan.findings.map((f, i) => <li key={i}>line {f.line}: {f.message}</li>)}</ul> : null}
           {rejecting === q.id ? (
             <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); if (reason.trim()) { onReject(q.id, reason.trim()); setRejecting(null); setReason(""); } }}>
