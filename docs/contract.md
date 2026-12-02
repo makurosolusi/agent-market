@@ -66,7 +66,7 @@ Not used by claude-manager; documented so other clients can build on it. Writes 
 | `GET /v1/categories` | Public. Browse categories in display order: `{items: [{slug, label, botIcon}]}` (`botIcon` is a bot id). Agents' `category` stays a free string |
 | `GET /v1/featured` | Public. Admin-picked agents in order: `{items: AgentSummary[]}` (listed agents only, at most 24) |
 | `GET /v1/me/agents` | Your own agents in every status except deleted, with `archivedAt` (null unless archived), `downloads`, `updatedAt` and their versions (`yanked`, `review`: `pending`, `approved`, `rejected` or null) |
-| `GET /v1/me/agents/{a}/{s}` | Owner or admin (403 otherwise, 404 unknown, 410 `deleted`): `{agent, agentMd, review}` for the newest version, queued or in review included, which the public detail hides. Used by the editor; never counts as a download or hire |
+| `GET /v1/me/agents/{a}/{s}` | Owner or admin (403 otherwise, 404 unknown, 410 `deleted`): `{agent, agentMd, review, status}` for the newest version, queued or in review included, which the public detail hides. Used by the editor; never counts as a download or hire |
 
 Admin routes (role `admin` or `super_admin` from `GET /v1/me`; anyone else gets 403):
 

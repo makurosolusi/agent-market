@@ -59,16 +59,16 @@ function pendingItem(db: Database, id: number): QueueItem & { version: string | 
   return r;
 }
 
-function decide(db: Database, id: number, status: "approved" | "rejected", actorId: number, note?: string): void {
+function decide(db: Database, id: number, status: "approved" | "rejected", actorId: number | null, note?: string): void {
   db.query("UPDATE review_queue SET status = ?, decided_by = ?, decided_at = ? WHERE id = ?").run(status, actorId, nowIso(), id);
   logModeration(db, { actorId, action: status === "approved" ? "approve" : "reject", targetKind: "queue", targetId: id, reason: note });
 }
 
 /** Approve: the queued version becomes visible, becomes latest, and the agent is listed. */
-export function approveQueueItem(db: Database, id: number, actorId: number): void {
+export function approveQueueItem(db: Database, id: number, actorId: number | null, note?: string): void {
   db.transaction(() => {
     const item = pendingItem(db, id);
-    decide(db, id, "approved", actorId);
+    decide(db, id, "approved", actorId, note);
     if (item.version) setLatestVersion(db, item.agentId, item.version);
     setAgentStatus(db, item.agentId, "listed");
   })();
@@ -82,4 +82,19 @@ export function rejectQueueItem(db: Database, id: number, actorId: number, reaso
     const st = (db.query("SELECT status FROM agents WHERE id = ?").get(item.agentId) as { status: string }).status;
     if (st === "review") setAgentStatus(db, item.agentId, "draft");
   })();
+}
+
+/**
+ * Approves every pending item that waits only because of the review rule (first publishes, scan warn, MCP tool, reserved name).
+ * Reports and items of an agent a moderator or its author unlisted stay queued. Idempotent; each approval is logged with `reason review-off`.
+ * actorId null = the server itself (startup). Returns how many bots were published.
+ */
+export function approveReviewOnly(db: Database, actorId: number | null): number {
+  const rows = db.query(
+    `SELECT q.id FROM review_queue q JOIN agents a ON a.id = q.agent_id
+     WHERE q.status = 'pending' AND q.version_id IS NOT NULL AND q.reason NOT LIKE '%reports:%' AND q.reason NOT LIKE '%agent-unlisted%' AND a.status IN ('draft', 'review', 'listed')
+     ORDER BY q.id`,
+  ).all() as { id: number }[];
+  db.transaction(() => { for (const r of rows) approveQueueItem(db, r.id, actorId, "review-off"); })();
+  return rows.length;
 }

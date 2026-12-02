@@ -34,8 +34,8 @@ function myAgentApi(req: Request, d: MyAgentsDeps, author: string, slug: string)
   if (!newest) return fail(404, "not_found", `${author}/${slug} has no version yet`);
   const body = (d.db.query("SELECT body FROM agent_versions WHERE id = ?").get(newest.id) as { body: string }).body;
   const review = (d.db.query("SELECT status FROM review_queue WHERE version_id = ?").get(newest.id) as { status: string } | null)?.status ?? null;
-  const detail = toDetail({ ...a, latestVersion: newest.version }, { ...newest, body, scanResult: null, lintResult: null }, page.items.map(toVersionEntry), page.nextCursor);
-  return Response.json({ agent: detail, agentMd: body, review }, { headers: { "Cache-Control": "private, no-store" } });
+  const detail = toDetail({ ...a, latestVersion: newest.version, latestTools: newest.tools }, { ...newest, body, scanResult: null, lintResult: null }, page.items.map(toVersionEntry), page.nextCursor);
+  return Response.json({ agent: detail, agentMd: body, review, status: a.status }, { headers: { "Cache-Control": "private, no-store" } });
 }
 
 export function handleMyAgents(req: Request, d: MyAgentsDeps): Response | null {

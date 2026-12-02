@@ -7,12 +7,12 @@ import { loadBuilderConfig } from "./builder/builder.limits.ts";
 import { loadAuthConfig } from "./auth/auth.config.ts";
 import { randomId } from "./auth/auth.crypto.ts";
 import { tokenBucket } from "./auth/rate.limit.ts";
-import { openDb, sqliteAuthStore } from "./db/index.ts";
+import { approveReviewOnly, openDb, sqliteAuthStore } from "./db/index.ts";
 import { startPruneJob } from "./jobs/downloads.prune.ts";
 import { withFirstGithubAdmin } from "./settings/local.admin.ts";
 import { handleSetup } from "./settings/setup.api.ts";
 import { claimLinkAtStart, claimValid, withSetupClaim } from "./settings/setup.claim.ts";
-import { effectiveEnv, isSetUp } from "./settings/settings.store.ts";
+import { effectiveEnv, isSetUp, reviewRequired } from "./settings/settings.store.ts";
 import { DEFAULT_KEY_FILE, loadOrCreateSigner } from "./signing/key.store.ts";
 
 // Only what must exist before the wizard can run is env (PORT, HOST, DATA_DIR); every other setting has a default or
@@ -36,6 +36,11 @@ chmodSync(dbPath, 0o600); // also for a DB created before the umask existed
 const store = withSetupClaim(withFirstGithubAdmin(sqliteAuthStore(db), db), db, () => rebuild());
 const signer = await loadOrCreateSigner(env, join(dataDir, DEFAULT_KEY_FILE));
 startPruneJob(db);
+// Review is off by default: bots that only waited for the review rule (queued before the switch existed) go live once; a no-op afterwards.
+if (!reviewRequired(db)) {
+  const published = approveReviewOnly(db, null);
+  if (published) console.log(`agent-market: review is off; published ${published} bot version(s) that were waiting only for review`);
+}
 
 // ponytail: the IP-hash salt rotates by UTC day in memory; a restart also rotates it. Move to the jobs loop when it exists.
 let salt = { day: -1, value: "" };

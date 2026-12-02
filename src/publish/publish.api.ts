@@ -5,6 +5,7 @@ import { ContractError, httpUrl, KEBAB, license, str } from "../contract/contrac
 import { createAgent, DELETE_RETENTION_DAYS, getAgent, slugState, updateListing, yankVersion, type ListingPatch } from "../db/index.ts";
 import { BOT_REF_PREFIX, botRef, curatedRef } from "../icons/icon.curated.ts";
 import type { LintMeta } from "./agent.lint.ts";
+import { reviewRequired } from "../settings/settings.store.ts";
 import { fail, failFrom, readBody, type PublishDeps } from "./publish.http.ts";
 import { checkAgent, publishAgentVersion, refusal } from "./publish.service.ts";
 
@@ -134,7 +135,7 @@ export async function handlePublish(req: Request, d: PublishDeps): Promise<Respo
     if (typeof body.agentMd !== "string") return fail(400, "bad_field", "agentMd must be a string", { field: "agentMd" });
     if (typeof body.version !== "string") return fail(400, "bad_field", "version must be a string", { field: "version" });
     const changelog = typeof body.changelog === "string" ? body.changelog.slice(0, 2000) : "";
-    const out = await publishAgentVersion(d.db, d.signer, agent, { agentMd: body.agentMd, version: body.version, changelog, meta: metaOf(body) }, new Date(d.now()));
+    const out = await publishAgentVersion(d.db, d.signer, agent, { agentMd: body.agentMd, version: body.version, changelog, meta: metaOf(body), requireReview: reviewRequired(d.db) && !isAdmin(p.user) }, new Date(d.now()));
     if (!out.ok) return failFrom(out.error);
     const v = out.result.version;
     return Response.json(

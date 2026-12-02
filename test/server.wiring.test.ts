@@ -1,3 +1,4 @@
+import { setSettings } from "../src/settings/settings.store.ts";
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -40,6 +41,7 @@ describe("builder + icons through createApp", () => {
       builderFetch: async () => Response.json({ content: [{ type: "tool_use", name: "submit_draft", input: draft }], usage: { input_tokens: 10, output_tokens: 10 } }),
       iconsDir: join(mkdtempSync(join(tmpdir(), "market-icons-")), "icons"),
     });
+    setSettings(m.db, { REQUIRE_REVIEW: "on" });
     const u = m.store.upsertUser({ githubId: 501, handle: "dana", displayName: "dana", avatarUrl: null });
     auth = { authorization: `Bearer ${issueToken(m.store, u.id, "t", ["publish"], Date.now()).token}` };
   });

@@ -48,7 +48,7 @@ export async function uploadIcon(file: File): Promise<string> {
 }
 
 /** Owner/admin read for the editor: listing + newest agent.md, even while the version waits for review. Not counted as a download. */
-export async function getMyAgent(id: string, signal?: AbortSignal): Promise<{ agent: AgentDetail; agentMd: string; review: string | null }> {
+export async function getMyAgent(id: string, signal?: AbortSignal): Promise<{ agent: AgentDetail; agentMd: string; review: string | null; status: string }> {
   const path = `/v1/me/agents/${id}`;
   let res: Response;
   try { res = await fetch(path, { signal, cache: "no-store", headers: { accept: "application/json" } }); } catch (cause) {
@@ -57,5 +57,5 @@ export async function getMyAgent(id: string, signal?: AbortSignal): Promise<{ ag
   }
   const j = await res.json().catch(() => null);
   if (!res.ok) throw new MarketError(res.status, j?.error?.code ?? "http_error", j?.error?.message ?? `The market answered ${res.status} for ${path}`);
-  return { agent: parseAgentDetail(j?.agent), agentMd: String(j?.agentMd ?? ""), review: typeof j?.review === "string" ? j.review : null };
+  return { agent: parseAgentDetail(j?.agent), agentMd: String(j?.agentMd ?? ""), review: typeof j?.review === "string" ? j.review : null, status: String(j?.status ?? "") };
 }

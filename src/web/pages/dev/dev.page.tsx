@@ -82,6 +82,7 @@ function SystemPanel() {
 const FLAG_TEXT: Record<string, [string, string]> = {
   MAINTENANCE: ["Maintenance mode", "Pauses every change (publishing, reviews, settings) for everyone but super admins. Browsing and downloads keep working."],
   GITHUB_LOGIN: ["GitHub sign-in", "Offers “Sign in with GitHub” when a GitHub OAuth app is configured."],
+  REQUIRE_REVIEW: ["Require review before bots are listed", "Off (default): every publish is listed at once; only blocked content is refused. On: new authors' first 3 publishes and flagged ones wait for a moderator. Admins are never queued. Turning it off publishes the bots waiting only for review."],
   LOCAL_LOGIN: ["Password sign-in", "Break-glass local accounts. Unset, it is on only while local password accounts exist."],
 };
 
@@ -117,7 +118,7 @@ function FlagsPanel() {
   if (flags.state === "error") return <ErrorState message={flags.error.message} onRetry={() => setN((x) => x + 1)} />;
   const toggle = (f: Flag) => setConfirm({
     title: `Turn ${FLAG_TEXT[f.key]?.[0] ?? f.key} ${f.on ? "off" : "on"}?`, body: FLAG_TEXT[f.key]?.[1] ?? "", confirmLabel: f.on ? "Turn off" : "Turn on", danger: f.key === "MAINTENANCE" && !f.on,
-    onConfirm: () => setFlag(f.key, !f.on).then(() => { setMsg({ ok: true, text: `${f.key} is ${f.on ? "off" : "on"}.` }); setN((x) => x + 1); }, (e: Error) => setMsg({ ok: false, text: e.message })),
+    onConfirm: () => setFlag(f.key, !f.on).then((r) => { setMsg({ ok: true, text: `${f.key} is ${f.on ? "off" : "on"}.${r.approved ? ` ${r.approved} bot${r.approved === 1 ? "" : "s"} waiting ${r.approved === 1 ? "was" : "were"} published.` : ""}` }); setN((x) => x + 1); }, (e: Error) => setMsg({ ok: false, text: e.message })),
   });
   return (
     <div className="space-y-3">

@@ -56,6 +56,10 @@ export function localLoginOn(db: Database, env: Env): boolean {
   return getSetting(db, LOCAL_ADMIN_PASSWORD_HASH) !== null || db.query("SELECT 1 FROM local_passwords LIMIT 1").get() !== null;
 }
 
+/** Review before listing (flags API REQUIRE_REVIEW). Stored setting only, no env; unset = off, so every publish is listed at once. */
+export const REQUIRE_REVIEW = "REQUIRE_REVIEW";
+export const reviewRequired = (db: Database): boolean => getSetting(db, REQUIRE_REVIEW) === "on";
+
 export const isSetUp = (db: Database, env: Env): boolean => getSetting(db, SETUP_DONE) === "1" || !!env.PUBLIC_ORIGIN;
 
 export interface SettingsView {
