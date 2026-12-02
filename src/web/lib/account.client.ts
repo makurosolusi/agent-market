@@ -1,0 +1,53 @@
+import { MarketError } from "./market.client.ts";
+
+export interface Me { id: number; handle: string; displayName: string; role: "user" | "moderator" | "admin" }
+export interface QueueItem { id: number; agent: string | null; version: string | null; reason: string; createdAt: string; scan: { verdict?: string; findings?: { rule: string; line: number; message: string }[] } | null }
+export interface ReportItem { id: number; target: string | null; targetKind: string; reason: string; note: string; createdAt: string }
+export interface LogItem { id: number; actorId: number | null; action: string; targetKind: string; targetId: number; reason: string | null; createdAt: string }
+export interface Cursor<T> { items: T[]; nextCursor: string | null }
+export interface MyVersion { version: string; createdAt: string; yanked: { at: string; reason: string } | null; review: "pending" | "approved" | "rejected" | null }
+export interface MyAgent { id: string; title: string; status: string; latestVersion: string | null; versions: MyVersion[] }
+
+export const REPORT_REASONS = [
+  ["malicious", "Malicious"], ["prompt-injection", "Prompt injection"], ["impersonation", "Impersonation"],
+  ["license", "Licence problem"], ["spam", "Spam"], ["other", "Other"],
+] as const;
+
+/** Calls the market with the session cookie; 204 resolves to null, errors become MarketError with the API's code and message. */
+export async function sendJson<T>(method: string, path: string, body?: unknown): Promise<T | null> {
+  let res: Response;
+  try {
+    res = await fetch(path, { method, headers: { accept: "application/json", ...(body === undefined ? {} : { "content-type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch (cause) {
+    throw new MarketError(0, "network", `Could not reach the market (${path}): ${(cause as Error).message}`);
+  }
+  if (res.status === 204) return null;
+  const j = await res.json().catch(() => null);
+  if (!res.ok) throw new MarketError(res.status, j?.error?.code ?? "http_error", j?.error?.message ?? `The market answered ${res.status} for ${path}`);
+  return j as T;
+}
+
+/** The signed-in user, or null when nobody is signed in (401) or sign-in is off (503). */
+export async function getMe(): Promise<Me | null> {
+  try {
+    return await sendJson<Me>("GET", "/v1/me");
+  } catch (e) {
+    if (e instanceof MarketError && (e.status === 401 || e.status === 503)) return null;
+    throw e;
+  }
+}
+export const isModerator = (me: Me | null): boolean => me?.role === "moderator" || me?.role === "admin";
+
+/** Files a report; `target` is "author/slug" for an agent or the numeric id for a review or comment. */
+export const fileReport = (kind: "agent" | "review" | "comment", target: string, reason: string, note: string) =>
+  sendJson("POST", "/v1/reports", { kind, target, reason, note: note.trim() || undefined });
+
+const page = (what: string, cursor?: string | null) => `/v1/admin/${what}${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`;
+export const listQueue = (c?: string | null) => sendJson<Cursor<QueueItem>>("GET", page("queue", c));
+export const listReports = (c?: string | null) => sendJson<Cursor<ReportItem>>("GET", page("reports", c));
+export const listLog = (c?: string | null) => sendJson<Cursor<LogItem>>("GET", page("moderation-log", c));
+export const approveItem = (id: number) => sendJson("POST", `/v1/admin/queue/${id}/approve`);
+export const rejectItem = (id: number, reason: string) => sendJson("POST", `/v1/admin/queue/${id}/reject`, { reason });
+export const resolveReport = (id: number, outcome: "actioned" | "dismissed") => sendJson("POST", `/v1/admin/reports/${id}/resolve`, { outcome });
+export const yankVersion = (agent: string, version: string, reason: string) => sendJson("POST", `/v1/agents/${agent}/versions/${version}/yank`, { reason });
+export const listMyAgents = () => sendJson<{ items: MyAgent[] }>("GET", "/v1/me/agents");

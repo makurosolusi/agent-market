@@ -1,7 +1,8 @@
 import { mkdirSync } from "node:fs";
-import { dirname } from "node:path";
+import { dirname, join } from "node:path";
 import index from "./web/index.html";
 import { createApp, fetchHandler } from "./api/router.api.ts";
+import { loadBuilderConfig } from "./builder/builder.limits.ts";
 import { loadAuthConfig } from "./auth/auth.config.ts";
 import { tokenBucket } from "./auth/rate.limit.ts";
 import { openDb, sqliteAuthStore } from "./db/index.ts";
@@ -13,6 +14,7 @@ const DEFAULT_PORT = 3000;
 const DEFAULT_MIN_CLIENT_VERSION = "3.0.0";
 const AUTH_BURST = 30;
 const AUTH_WINDOW_MS = 60_000;
+const BUILDER_BURST = 3;
 const DAY_MS = 86_400_000;
 
 const env = Bun.env;
@@ -40,6 +42,7 @@ try {
 
 const app = createApp({
   db, signer, store, auth,
+  builder: loadBuilderConfig(env), builderLimiter: tokenBucket(BUILDER_BURST, AUTH_WINDOW_MS), iconsDir: join(dirname(dbPath), "icons"),
   info: { name: env.MARKET_NAME ?? "Agent Market", url: (env.PUBLIC_ORIGIN ?? `http://localhost:${env.PORT ?? DEFAULT_PORT}`).replace(/\/+$/, ""), minClientVersion: env.MARKET_MIN_CLIENT_VERSION ?? DEFAULT_MIN_CLIENT_VERSION },
 });
 const api = fetchHandler(app);
@@ -47,7 +50,7 @@ const api = fetchHandler(app);
 const server = Bun.serve({
   port: Number(env.PORT ?? DEFAULT_PORT),
   // Specific routes win over the "/*" web fallback (client-side routing of the web UI lives behind it).
-  routes: { "/*": index, "/v1/*": api, "/auth/*": api, "/.well-known/*": api },
+  routes: { "/*": index, "/v1/*": api, "/auth/*": api, "/.well-known/*": api, "/assets/icons/*": api },
   fetch: api,
   development: env.NODE_ENV !== "production" && { hmr: true, console: true },
 });

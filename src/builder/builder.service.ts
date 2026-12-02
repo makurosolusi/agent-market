@@ -6,7 +6,8 @@ import { CATEGORIES } from "../web/lib/categories.ts";
 import { costUsd, type BuilderConfig } from "./builder.limits.ts";
 import { DRAFT_SCHEMA, DRAFT_TOOL, SYSTEM_PROMPT, userTurn } from "./builder.prompt.ts";
 
-const API_VERSION = "2023-06-01";
+// Latest Messages API version per https://platform.claude.com/docs/en/api/versioning (2026-10-21 drops temperature/top_p/top_k, which we never send).
+const API_VERSION = "2026-10-21";
 const STATUS_SECTION = "\n\n## Report\nFinish with a report. First line: `STATUS: DONE | PARTIAL | BLOCKED | FAILED: <one-sentence result>`, then what you changed or found, evidence, and risks.\n";
 const DEFAULT_LICENSE = "MIT";
 

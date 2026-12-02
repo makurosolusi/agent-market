@@ -7,6 +7,7 @@ import { RiskBadge } from "@/components/risk.badge.tsx";
 import { VersionList } from "@/components/version.list.tsx";
 import { CommentList, ReviewList } from "@/components/feedback.list.tsx";
 import { HirePanel } from "@/components/hire.panel.tsx";
+import { ReportButton } from "@/components/report.button.tsx";
 
 export interface DetailExtras { reviews: Review[]; comments: Comment[]; hirers: Hirer[] }
 
@@ -76,6 +77,7 @@ export function AgentDetailView({ agent, extras, marketUrl }: { agent: AgentDeta
 
       <aside className="space-y-4">
         <HirePanel id={agent.id} marketUrl={marketUrl} />
+        <ReportButton kind="agent" target={agent.id} label="Report this agent" />
         {extras.hirers.length > 0 && (
           <section aria-labelledby="hirers-h" className="rounded-xl border bg-card p-4">
             <h2 id="hirers-h" className="font-semibold">Hired by</h2>

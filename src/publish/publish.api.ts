@@ -1,7 +1,8 @@
 /** Author-facing publish routes (plan 5.2). Handler module: server.ts calls it and falls through on null. */
 import { csrfBlocked, requireAuth } from "../auth/auth.guard.ts";
 import { ContractError, httpUrl, KEBAB, license, str } from "../contract/contract.check.ts";
-import { createAgent, getAgent, yankVersion } from "../db/index.ts";
+import { createAgent, getAgent, updateListing, yankVersion, type ListingPatch } from "../db/index.ts";
+import { curatedRef } from "../icons/icon.curated.ts";
 import type { LintMeta } from "./agent.lint.ts";
 import { fail, failFrom, readBody, type PublishDeps } from "./publish.http.ts";
 import { checkAgent, publishAgentVersion, refusal } from "./publish.service.ts";
@@ -10,6 +11,8 @@ const SLUG_MAX = 64;
 const TAGS_MAX = 10;
 const TAG_MAX = 32;
 const YANK_REASON_MAX = 500;
+const SHA256_HEX = /^[0-9a-f]{64}$/;
+const AGENT_PATH = /^\/v1\/agents\/([^/]+)\/([^/]+)$/;
 const VERSIONS_PATH = /^\/v1\/agents\/([^/]+)\/([^/]+)\/versions(?:\/([^/]+)\/yank)?$/;
 
 const metaOf = (b: Record<string, unknown>): LintMeta => {
@@ -22,15 +25,44 @@ const metaOf = (b: Record<string, unknown>): LintMeta => {
   };
 };
 
+/** Icon fields: `iconKind` "curated" needs `iconRef` "<lucide-id>:<color>" from the curated set, "png" needs the sha256 returned by POST /v1/icons. */
+function iconFields(b: Record<string, unknown>): Pick<ListingPatch, "iconKind" | "iconRef"> {
+  if (b.iconKind === undefined && b.iconRef === undefined) return {};
+  if (b.iconKind === "curated") {
+    const [name, color, ...rest] = String(b.iconRef).split(":");
+    if (rest.length || !curatedRef(name, color)) throw new ContractError("iconRef", 'curated icons use "<icon>:<color>" from the curated set');
+  } else if (b.iconKind === "png") {
+    if (typeof b.iconRef !== "string" || !SHA256_HEX.test(b.iconRef)) throw new ContractError("iconRef", "png icons use the sha256 returned by POST /v1/icons");
+  } else throw new ContractError("iconKind", 'iconKind must be "curated" or "png"');
+  return { iconKind: b.iconKind, iconRef: b.iconRef as string };
+}
+
+/** Validated listing fields; on create (`full`) title, summary, category and license are required, on PATCH every field is optional. */
+function listingFields(b: Record<string, unknown>, full: boolean): ListingPatch {
+  const pick = <T>(k: string, f: (v: unknown) => T): T | undefined => (b[k] === undefined && !full ? undefined : f(b[k]));
+  const tags = pick("tags", (v) => {
+    const t = Array.isArray(v) ? v.map((x, i) => str(x, `tags[${i}]`, { max: TAG_MAX })) : [];
+    if (t.length > TAGS_MAX) throw new ContractError("tags", `at most ${TAGS_MAX} tags`);
+    return t;
+  });
+  const link = (k: "homepage" | "repository") => (b[k] === undefined ? undefined : b[k] === null ? null : httpUrl(b[k], k));
+  return {
+    title: pick("title", (v) => str(v, "title", { max: 80 })), summary: pick("summary", (v) => str(v, "summary", { max: 280 })),
+    category: pick("category", (v) => str(v, "category", { max: 40, pattern: KEBAB })), tags,
+    license: pick("license", (v) => license(v, "license")), homepage: link("homepage"), repository: link("repository"), ...iconFields(b),
+  };
+}
+
 /**
- * Routes: POST /v1/publish/lint, POST /v1/agents, POST /v1/agents/{a}/{s}/versions, POST .../versions/{v}/yank.
+ * Routes: PATCH /v1/agents/{a}/{s} (owner: title, summary, category, tags, license, links, icon), POST /v1/publish/lint, POST /v1/agents, POST /v1/agents/{a}/{s}/versions, POST .../versions/{v}/yank.
  * Returns null for any other path or method. Needs a session (with Origin) or a Bearer token with scope `publish`.
  */
 export async function handlePublish(req: Request, d: PublishDeps): Promise<Response | null> {
-  if (req.method !== "POST") return null;
   const path = new URL(req.url).pathname;
+  const am = req.method === "PATCH" ? AGENT_PATH.exec(path) : null;
+  if (req.method !== "POST" && !am) return null;
   const vm = VERSIONS_PATH.exec(path);
-  if (path !== "/v1/publish/lint" && path !== "/v1/agents" && !vm) return null;
+  if (!am && path !== "/v1/publish/lint" && path !== "/v1/agents" && !vm) return null;
 
   const csrf = csrfBlocked(req, d.cfg);
   if (csrf) return csrf;
@@ -55,18 +87,12 @@ export async function handlePublish(req: Request, d: PublishDeps): Promise<Respo
     let a;
     try {
       const slug = str(body.slug, "slug", { max: SLUG_MAX, pattern: KEBAB });
-      const tags = Array.isArray(body.tags) ? body.tags.map((t, i) => str(t, `tags[${i}]`, { max: TAG_MAX })) : [];
-      if (tags.length > TAGS_MAX) throw new ContractError("tags", `at most ${TAGS_MAX} tags`);
       const m = metaOf({ meta: { type: body.type, price: body.price } });
       if (m.type !== undefined && m.type !== "worker") throw new ContractError("type", 'only type "worker" is accepted in v1');
       if (m.price !== undefined && m.price !== null && m.price !== 0) throw new ContractError("price", "agents are free in v1");
       if (getAgent(d.db, p.user.handle, slug)) return fail(409, "slug_taken", `you already have an agent "${slug}"`, { field: "slug" });
-      a = createAgent(d.db, {
-        authorId: p.user.id, slug, title: str(body.title, "title", { max: 80 }), summary: str(body.summary, "summary", { max: 280 }),
-        category: str(body.category, "category", { max: 40, pattern: KEBAB }), tags, license: license(body.license, "license"),
-        homepage: body.homepage == null ? null : httpUrl(body.homepage, "homepage"),
-        repository: body.repository == null ? null : httpUrl(body.repository, "repository"),
-      });
+      const f = listingFields(body, true);
+      a = createAgent(d.db, { authorId: p.user.id, slug, ...f } as Parameters<typeof createAgent>[1]);
     } catch (e) {
       if (e instanceof ContractError) return fail(400, "bad_field", e.message, { field: e.path });
       throw e;
@@ -74,11 +100,22 @@ export async function handlePublish(req: Request, d: PublishDeps): Promise<Respo
     return Response.json({ id: `${a.authorHandle}/${a.slug}`, status: a.status }, { status: 201 });
   }
 
-  const [, handle, slug, version] = vm!;
+  const [, handle, slug, version] = (am ?? vm)!;
   const agent = getAgent(d.db, decodeURIComponent(handle!), decodeURIComponent(slug!));
   if (!agent || agent.status === "removed") return fail(404, "not_found", "Agent not found");
   const mod = p.user.role === "moderator" || p.user.role === "admin";
   const own = agent.authorId === p.user.id;
+
+  if (am) {
+    if (!own) return fail(403, "forbidden", "Only the author can edit the listing");
+    try {
+      updateListing(d.db, agent.id, listingFields(body, false));
+    } catch (e) {
+      if (e instanceof ContractError) return fail(400, "bad_field", e.message, { field: e.path });
+      throw e;
+    }
+    return new Response(null, { status: 204 });
+  }
 
   if (version === undefined) {
     if (!own) return fail(403, "forbidden", "Only the author can publish versions");

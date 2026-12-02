@@ -1,5 +1,6 @@
 import type { Comment, Review } from "@/lib/market.types.ts";
 import { shortDate } from "@/lib/format.ts";
+import { ReportButton } from "@/components/report.button.tsx";
 
 /** Read-only reviews: rating, author, date, body. */
 export function ReviewList({ reviews }: { reviews: Review[] }) {
@@ -13,6 +14,7 @@ export function ReviewList({ reviews }: { reviews: Review[] }) {
             <span className="ml-2 font-normal text-muted-foreground">{shortDate(r.createdAt)}</span>
           </p>
           <p className="mt-1 whitespace-pre-wrap break-words">{r.body}</p>
+          <ReportButton kind="review" target={r.id} />
         </li>
       ))}
     </ul>
@@ -28,6 +30,7 @@ export function CommentList({ comments }: { comments: Comment[] }) {
         <li key={c.id} className="p-3 text-sm">
           <p className="font-medium">{c.author.handle}<span className="ml-2 font-normal text-muted-foreground">{shortDate(c.createdAt)}</span></p>
           <p className="mt-1 whitespace-pre-wrap break-words">{c.body}</p>
+          <ReportButton kind="comment" target={c.id} />
         </li>
       ))}
     </ul>

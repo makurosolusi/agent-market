@@ -60,7 +60,7 @@ describe("builder", () => {
     expect(seen!.body.messages[0].content).toContain("<author_goal>");
     const row = d.db.query("SELECT drafts, input_tokens, output_tokens, usd FROM builder_usage").get() as Record<string, number>;
     expect(row).toMatchObject({ drafts: 1, input_tokens: 1000, output_tokens: 500 });
-    expect(row.usd).toBeCloseTo(0.0105, 6);
+    expect(row.usd).toBeCloseTo(0.007, 6);
   });
 
   test("the 11th draft of the day is 429; the next day works again", async () => {
@@ -74,8 +74,8 @@ describe("builder", () => {
   });
 
   test("the global USD cap answers 429 with a message", async () => {
-    d.builder = env({ BUILDER_DAILY_USD_CAP: "0.01" });
-    expect((await draft()).status).toBe(200); // costs 0.0105 -> cap reached
+    d.builder = env({ BUILDER_DAILY_USD_CAP: "0.005" });
+    expect((await draft()).status).toBe(200); // costs 0.007 -> cap reached
     const r = await draft();
     expect(r.status).toBe(429);
     const e = (await r.json()).error;

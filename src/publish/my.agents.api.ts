@@ -1,0 +1,37 @@
+/** GET /v1/me/agents: the signed-in author's own agents in every status (the public list only shows listed ones) with their versions. */
+import type { Database } from "bun:sqlite";
+import type { AuthConfig } from "../auth/auth.config.ts";
+import { csrfBlocked, requireAuth } from "../auth/auth.guard.ts";
+import type { AuthStore } from "../auth/auth.store.ts";
+import { fail } from "./publish.http.ts";
+
+const MAX_AGENTS = 50;
+
+export interface MyAgentsDeps { db: Database; cfg: AuthConfig; store: AuthStore; now: () => number }
+
+interface AgentRow { id: number; slug: string; title: string; status: string; latestVersion: string | null }
+interface VersionRow { agentId: number; version: string; createdAt: string; yankedAt: string | null; yankReason: string | null; review: string | null }
+
+export function handleMyAgents(req: Request, d: MyAgentsDeps): Response | null {
+  if (new URL(req.url).pathname !== "/v1/me/agents") return null;
+  if (req.method !== "GET") return fail(405, "method_not_allowed", "Method not allowed");
+  const csrf = csrfBlocked(req, d.cfg);
+  if (csrf) return csrf;
+  const p = requireAuth(req, d.store, d.now());
+  if (p instanceof Response) return p;
+  const agents = d.db.query(
+    `SELECT id, slug, title, status, latest_version AS latestVersion FROM agents WHERE author_id = ? AND status != 'removed' ORDER BY updated_at DESC, id DESC LIMIT ?`,
+  ).all(p.user.id, MAX_AGENTS) as AgentRow[];
+  // One query for all versions; `review` is the queue state ("pending" = hidden until a moderator approves).
+  const versions = agents.length ? d.db.query(
+    `SELECT v.agent_id AS agentId, v.version, v.created_at AS createdAt, v.yanked_at AS yankedAt, v.yank_reason AS yankReason, q.status AS review
+     FROM agent_versions v LEFT JOIN review_queue q ON q.version_id = v.id
+     WHERE v.agent_id IN (${agents.map(() => "?").join(",")}) ORDER BY v.id DESC`,
+  ).all(...agents.map((a) => a.id)) as VersionRow[] : [];
+  return Response.json({
+    items: agents.map((a) => ({
+      id: `${p.user.handle}/${a.slug}`, title: a.title, status: a.status, latestVersion: a.latestVersion,
+      versions: versions.filter((v) => v.agentId === a.id).map((v) => ({ version: v.version, createdAt: v.createdAt, yanked: v.yankedAt ? { at: v.yankedAt, reason: v.yankReason ?? "" } : null, review: v.review })),
+    })),
+  });
+}
