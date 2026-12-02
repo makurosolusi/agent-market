@@ -38,6 +38,7 @@ All responses are JSON unless noted, carry an `ETag`, and need no auth.
 | `GET /v1/agents/{author}/{slug}` | `AgentDetail`: the summary plus `requires`, `versions[]` (newest first, at most 20), `versionsCursor`, optional `persona`, `homepage`, `repository` |
 | `GET /v1/agents/{author}/{slug}/versions/{v}` | `SignedManifest` |
 | `GET /v1/agents/{author}/{slug}/versions/{v}/file` | the agent.md bytes, `Cache-Control: public, max-age=31536000, immutable`; counts a download |
+| `GET /v1/status` | `{ maintenance: boolean, message?: string }` (additive, never cached): `maintenance` is true while writes are paused; `message` is then a human-readable notice |
 | `GET /v1/index?since=<etag>` | `IndexResponse`: `etag`, `changed[]` since `since` (everything without it), and the full `revoked[]` list |
 
 Cursors are opaque strings. Errors use `ErrorResponse`: `{ "error": { "code": "snake_case", "message": "...", "field"?: "..." } }` with status 400, 401, 403, 404, 409, 413 or 429.

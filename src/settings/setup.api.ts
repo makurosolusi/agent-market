@@ -11,19 +11,17 @@
  */
 import type { Database } from "bun:sqlite";
 import { timingSafeEqual } from "node:crypto";
-import { loadAuthConfig, type AuthConfig } from "../auth/auth.config.ts";
-import { csrfBlocked, requireAuth } from "../auth/auth.guard.ts";
+import { csrfBlocked } from "../auth/auth.guard.ts";
 import type { AuthStore } from "../auth/auth.store.ts";
-import { isAdmin } from "../auth/roles.ts";
 import { CLAIM_COOKIE, setCookie } from "../auth/session.cookie.ts";
 import { ipKey, type RateLimiter } from "../auth/rate.limit.ts";
 import { loadBuilderConfig } from "../builder/builder.limits.ts";
 import { pingModel } from "../builder/builder.ping.ts";
 import type { FetchLike } from "../builder/builder.service.ts";
-import { createLocalUser, getUserByHandle } from "../db/index.ts";
 import { fail, readBody } from "../publish/publish.http.ts";
 import { keyFingerprint, type Signer } from "../signing/key.store.ts";
 import { adminInputError, checkLocalLogin, createLocalAdmin, sessionCookie } from "./local.admin.ts";
+import { adminDenied, authCfg, handleAdminSettings } from "./settings.admin.api.ts";
 import { CLAIM_TTL_MS, issueClaim } from "./setup.claim.ts";
 import { parseSettings } from "./settings.parse.ts";
 import { effectiveEnv, isSetUp, localLoginOn, SETUP_DONE, setSettings, settingsView } from "./settings.store.ts";
@@ -61,25 +59,6 @@ function sameHost(req: Request): boolean {
   } catch {
     return false; // missing or malformed Origin
   }
-}
-
-function authCfg(d: SetupDeps): AuthConfig | null {
-  try {
-    return loadAuthConfig(effectiveEnv(d.db, d.env));
-  } catch {
-    return null; // no PUBLIC_ORIGIN yet: not set up
-  }
-}
-
-/** Null when the caller is a signed-in admin sending a same-origin request; else the 401/403/503 to send. */
-function adminDenied(req: Request, d: SetupDeps): Response | null {
-  const cfg = authCfg(d);
-  if (!cfg) return fail(503, "auth_disabled", "Sign-in is not configured on this market");
-  const csrf = csrfBlocked(req, cfg);
-  if (csrf) return csrf;
-  const p = requireAuth(req, d.store, d.now());
-  if (p instanceof Response) return p;
-  return isAdmin(p.user) ? null : fail(403, "forbidden", "Admins only");
 }
 
 function status(req: Request, ip: string, d: SetupDeps): Response {
@@ -156,42 +135,16 @@ async function localLogin(req: Request, ip: string, d: SetupDeps): Promise<Respo
   return new Response(null, { status: 204, headers: { "Set-Cookie": sessionCookie(d.store, cfg, id, d.now()) } });
 }
 
-/** Admin creates an author account (handle + password) so people can publish while GitHub sign-in is off. */
-async function createAccount(req: Request, d: SetupDeps): Promise<Response> {
-  const denied = adminDenied(req, d);
-  if (denied) return denied;
-  const body = await readBody(req);
-  if (body instanceof Response) return body;
-  const bad = adminInputError(body.handle, body.password);
-  if (bad) return fail(400, "bad_field", bad.message.replace("admin ", ""), { field: bad.field.replace("admin.", "") });
-  if (getUserByHandle(d.db, body.handle as string)) return fail(409, "handle_taken", "That handle is already taken");
-  const u = createLocalUser(d.db, body.handle as string, await Bun.password.hash(body.password as string));
-  return Response.json({ id: u.id, handle: u.handle }, { status: 201 });
-}
-
 export async function handleSetup(req: Request, ip: string, d: SetupDeps): Promise<Response | null> {
   const path = new URL(req.url).pathname;
   const m = req.method;
   if (path === "/v1/setup/status" && m === "GET") return status(req, ip, d);
   if (path === "/v1/setup" && m === "POST") return setup(req, ip, d);
   if (path === "/auth/local/login" && m === "POST") return localLogin(req, ip, d);
-  if (path === "/v1/admin/users" && m === "POST") return createAccount(req, d);
   if (path === "/v1/setup/test-ai" && m === "POST") {
     const denied = isSetUp(d.db, d.env) ? adminDenied(req, d)
       : !setupAllowed(req, ip, d.setupToken) || !sameHost(req) ? fail(403, "setup_forbidden", "Not allowed to run setup from here") : null;
     return denied ?? testAi(req, d);
   }
-  if (path === "/v1/admin/settings" && (m === "GET" || m === "PUT")) {
-    const denied = adminDenied(req, d);
-    if (denied) return denied;
-    if (m === "GET") return Response.json(settingsView(d.db, d.env));
-    const body = await readBody(req);
-    if (body instanceof Response) return body;
-    const parsed = parseSettings(body.settings);
-    if (!parsed.ok) return fail(400, "bad_field", parsed.message, { field: parsed.field });
-    setSettings(d.db, parsed.values);
-    d.onChange();
-    return Response.json(settingsView(d.db, d.env));
-  }
-  return null;
+  return handleAdminSettings(req, d);
 }
