@@ -2,6 +2,7 @@
  * First-run wizard and admin settings:
  *   GET  /v1/setup/status    public: set up?, may this caller run setup?, sign-in options, signing key fingerprint
  *   POST /v1/setup           once, before set up: localhost (no proxy headers) or the one-time X-Setup-Token
+ *                            (Google and no local admin: sets the one-time super-admin claim cookie, see setup.claim.ts)
  *   POST /v1/setup/test-ai   one tiny Messages call with the given AI settings (setup caller, or admin afterwards)
  *   GET|PUT /v1/admin/settings  admins only; secrets are never returned, only set / not set
  *   POST /v1/admin/users     admin creates a local author account (handle + password)
@@ -13,6 +14,8 @@ import { timingSafeEqual } from "node:crypto";
 import { loadAuthConfig, type AuthConfig } from "../auth/auth.config.ts";
 import { csrfBlocked, requireAuth } from "../auth/auth.guard.ts";
 import type { AuthStore } from "../auth/auth.store.ts";
+import { isAdmin } from "../auth/roles.ts";
+import { CLAIM_COOKIE, setCookie } from "../auth/session.cookie.ts";
 import { ipKey, type RateLimiter } from "../auth/rate.limit.ts";
 import { loadBuilderConfig } from "../builder/builder.limits.ts";
 import { pingModel } from "../builder/builder.ping.ts";
@@ -21,8 +24,9 @@ import { createLocalUser, getUserByHandle } from "../db/index.ts";
 import { fail, readBody } from "../publish/publish.http.ts";
 import { keyFingerprint, type Signer } from "../signing/key.store.ts";
 import { adminInputError, checkLocalLogin, createLocalAdmin, sessionCookie } from "./local.admin.ts";
+import { CLAIM_TTL_MS, issueClaim } from "./setup.claim.ts";
 import { parseSettings } from "./settings.parse.ts";
-import { effectiveEnv, getSetting, isSetUp, LOCAL_ADMIN_PASSWORD_HASH, SETUP_DONE, setSettings, settingsView } from "./settings.store.ts";
+import { effectiveEnv, isSetUp, localLoginOn, SETUP_DONE, setSettings, settingsView } from "./settings.store.ts";
 
 export interface SetupDeps {
   db: Database;
@@ -75,7 +79,7 @@ function adminDenied(req: Request, d: SetupDeps): Response | null {
   if (csrf) return csrf;
   const p = requireAuth(req, d.store, d.now());
   if (p instanceof Response) return p;
-  return p.user.role === "admin" ? null : fail(403, "forbidden", "Admins only");
+  return isAdmin(p.user) ? null : fail(403, "forbidden", "Admins only");
 }
 
 function status(req: Request, ip: string, d: SetupDeps): Response {
@@ -86,8 +90,9 @@ function status(req: Request, ip: string, d: SetupDeps): Response {
     setUp,
     canSetUp: !setUp && setupAllowed(req, ip, d.setupToken),
     siteName: eff.MARKET_NAME ?? null,
+    googleSignIn: !!(eff.GOOGLE_CLIENT_ID && eff.GOOGLE_CLIENT_SECRET),
     githubSignIn: eff.GITHUB_LOGIN === "on" && !!(eff.GITHUB_CLIENT_ID && eff.GITHUB_CLIENT_SECRET),
-    localSignIn: getSetting(d.db, LOCAL_ADMIN_PASSWORD_HASH) !== null,
+    localSignIn: localLoginOn(d.db, d.env),
     signingKey: { keyId: active.keyId, publicKey: active.publicKey, fingerprint: keyFingerprint(active.publicKey) },
   });
 }
@@ -102,9 +107,19 @@ async function setup(req: Request, ip: string, d: SetupDeps): Promise<Response> 
   if (!parsed.ok) return fail(400, "bad_field", parsed.message, { field: parsed.field });
   const merged = { ...effectiveEnv(d.db, d.env), ...parsed.values };
   if (!merged.PUBLIC_ORIGIN) return fail(400, "bad_field", "PUBLIC_ORIGIN is required", { field: "PUBLIC_ORIGIN" });
-  // GitHub sign-in is off for now, so a local admin is the only way in.
+  // Google sign-in (the first sign-in with the claim cookie becomes super_admin) or a local password admin.
   const admin = body.admin as { handle?: unknown; password?: unknown } | null | undefined;
-  if (!admin) return fail(400, "bad_field", "Create the local admin account (handle and password)", { field: "admin" });
+  if (!admin) {
+    if (!(merged.GOOGLE_CLIENT_ID && merged.GOOGLE_CLIENT_SECRET)) {
+      return fail(400, "bad_field", "Set up Google sign-in (client id and secret) or use a local password admin", { field: "GOOGLE_CLIENT_ID" });
+    }
+    const claim = d.db.transaction(() => {
+      setSettings(d.db, { ...parsed.values, [SETUP_DONE]: "1" });
+      return issueClaim(d.db, d.now());
+    })();
+    d.onChange();
+    return Response.json(settingsView(d.db, d.env), { headers: { "Set-Cookie": setCookie(CLAIM_COOKIE, claim, CLAIM_TTL_MS / 1000) } });
+  }
   const bad = adminInputError(admin.handle, admin.password);
   if (bad) return fail(400, "bad_field", bad.message, { field: bad.field });
 
@@ -132,6 +147,7 @@ async function localLogin(req: Request, ip: string, d: SetupDeps): Promise<Respo
   if (!cfg) return fail(503, "auth_disabled", "Sign-in is not configured on this market");
   const csrf = csrfBlocked(req, cfg);
   if (csrf) return csrf;
+  if (!localLoginOn(d.db, d.env)) return fail(403, "local_login_off", "Password sign-in is turned off on this market; sign in with Google");
   if (!d.limiter.take(ipKey(ip, d.ipSalt()), d.now())) return fail(429, "rate_limited", "Too many sign-in attempts; wait a minute");
   const body = await readBody(req);
   if (body instanceof Response) return body;

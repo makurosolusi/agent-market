@@ -7,10 +7,11 @@ import { handleAuth } from "../src/auth/auth.routes.ts";
 import { tokenBucket } from "../src/auth/rate.limit.ts";
 import { loadBuilderConfig } from "../src/builder/builder.limits.ts";
 import { generateDraft } from "../src/builder/builder.service.ts";
-import { openDb, sqliteAuthStore } from "../src/db/index.ts";
+import { getUserByHandle, openDb, sqliteAuthStore } from "../src/db/index.ts";
 import { withFirstGithubAdmin } from "../src/settings/local.admin.ts";
 import { handleSetup, type SetupDeps } from "../src/settings/setup.api.ts";
-import { effectiveEnv, setSettings, settingsView } from "../src/settings/settings.store.ts";
+import { claimLinkAtStart, claimValid } from "../src/settings/setup.claim.ts";
+import { effectiveEnv, getSetting, setSettings, settingsView } from "../src/settings/settings.store.ts";
 import { loadOrCreateSigner } from "../src/signing/key.store.ts";
 
 // test-only values
@@ -83,12 +84,12 @@ describe("setup endpoint", () => {
     expect((await handleSetup(req("POST", "/v1/setup", SETUP), LOCAL, d))!.status).toBe(409);
   });
 
-  test("the local admin is required: setup without one is refused and nothing is saved", async () => {
+  test("without Google sign-in a local admin is required: setup without either is refused and nothing is saved", async () => {
     const { d } = await deps();
     const { admin: _, ...noAdmin } = SETUP;
     const r = (await handleSetup(req("POST", "/v1/setup", noAdmin), LOCAL, d))!;
     expect(r.status).toBe(400);
-    expect((await r.json()).error.field).toBe("admin");
+    expect((await r.json()).error.field).toBe("GOOGLE_CLIENT_ID");
     expect(await (await handleSetup(req("GET", "/v1/setup/status"), LOCAL, d))!.json()).toMatchObject({ setUp: false });
   });
 
@@ -178,12 +179,73 @@ describe("settings resolution", () => {
     expect(effectiveEnv(d.db, d.env).GITHUB_LOGIN).toBe("on");
   });
 
-  test("legacy ADMIN_FIRST_GITHUB: the first GitHub sign-in becomes admin, the second does not", async () => {
+  test("legacy ADMIN_FIRST_GITHUB: the first GitHub sign-in becomes super_admin, the second does not", async () => {
     const { d } = await deps();
     setSettings(d.db, { ADMIN_FIRST_GITHUB: "1" });
     const store = withFirstGithubAdmin(d.store, d.db);
-    expect(store.upsertUser({ githubId: 1, handle: "first", displayName: "first", avatarUrl: null }).role).toBe("admin");
+    expect(store.upsertUser({ githubId: 1, handle: "first", displayName: "first", avatarUrl: null }).role).toBe("super_admin");
     expect(store.upsertUser({ githubId: 2, handle: "second", displayName: "second", avatarUrl: null }).role).toBe("user");
+  });
+});
+
+describe("Google setup and the super-admin claim", () => {
+  const GOOGLE = { GOOGLE_CLIENT_ID: "123-abc.apps.googleusercontent.com", GOOGLE_CLIENT_SECRET: "g-secret-test-only" };
+  const googleSetup = { settings: { MARKET_NAME: "Team Market", PUBLIC_ORIGIN: ORIGIN, ...GOOGLE } };
+
+  test("Google without a local admin: settings saved, no session, a one-time claim cookie; only its hash is stored", async () => {
+    const { d } = await deps();
+    const r = (await handleSetup(req("POST", "/v1/setup", googleSetup), LOCAL, d))!;
+    expect(r.status).toBe(200);
+    const text = await r.text();
+    expect(text).not.toContain(GOOGLE.GOOGLE_CLIENT_SECRET);
+    expect(JSON.parse(text)).toMatchObject({ values: { GOOGLE_CLIENT_ID: GOOGLE.GOOGLE_CLIENT_ID }, secrets: { GOOGLE_CLIENT_SECRET: true } });
+    const set = r.headers.getSetCookie();
+    expect(set.some((c) => c.startsWith("__Host-session="))).toBe(false);
+    const claim = set.find((c) => c.startsWith("__Host-setup_claim="))!;
+    expect(claim).toContain("HttpOnly");
+    expect(claim).toContain("Max-Age=86400");
+    const token = claim.split(";")[0]!.split("=")[1]!;
+    const stored = getSetting(d.db, "SUPER_ADMIN_CLAIM")!;
+    expect(stored).not.toContain(token);
+    expect(claimValid(d.db, token, Date.now())).toBe(true);
+    expect(claimValid(d.db, "x".repeat(43), Date.now())).toBe(false);
+    expect(claimValid(d.db, token, Date.now() + 86_400_001)).toBe(false); // 24 h
+    expect(await (await handleSetup(req("GET", "/v1/setup/status"), LOCAL, d))!.json()).toMatchObject({ setUp: true, googleSignIn: true, localSignIn: false });
+  });
+
+  test("the local password option creates the admin as super_admin", async () => {
+    const { d } = await deps();
+    const r = (await handleSetup(req("POST", "/v1/setup", { ...googleSetup, admin: SETUP.admin }), LOCAL, d))!;
+    expect(r.status).toBe(200);
+    expect(getUserByHandle(d.db, "boss")!.role).toBe("super_admin");
+    expect(getSetting(d.db, "SUPER_ADMIN_CLAIM")).toBeNull();
+  });
+
+  test("LOCAL_LOGIN: off on a fresh Google install, on when local accounts exist, and the setting wins", async () => {
+    const login = (dd: SetupDeps) => handleSetup(req("POST", "/auth/local/login", { handle: "boss", password: PASSWORD }), REMOTE, dd).then((r) => r!);
+    const g = (await deps()).d;
+    await handleSetup(req("POST", "/v1/setup", googleSetup), LOCAL, g);
+    expect(await (await handleSetup(req("GET", "/v1/setup/status"), LOCAL, g))!.json()).toMatchObject({ localSignIn: false });
+    expect((await login(g)).status).toBe(403);
+    const l = (await deps()).d;
+    await handleSetup(req("POST", "/v1/setup", { ...googleSetup, admin: SETUP.admin }), LOCAL, l);
+    expect((await login(l)).status).toBe(204);
+    setSettings(l.db, { LOCAL_LOGIN: "off" });
+    expect((await login(l)).status).toBe(403);
+    expect(await (await handleSetup(req("GET", "/v1/setup/status"), LOCAL, l))!.json()).toMatchObject({ localSignIn: false });
+  });
+
+  test("console claim link at start: only when set up with Google and no active super_admin; it replaces the old claim", async () => {
+    const { d } = await deps();
+    expect(claimLinkAtStart(d.db, d.env, Date.now())).toBeNull(); // not set up
+    await handleSetup(req("POST", "/v1/setup", googleSetup), LOCAL, d);
+    const before = getSetting(d.db, "SUPER_ADMIN_CLAIM");
+    const link = claimLinkAtStart(d.db, d.env, Date.now())!;
+    expect(link).toStartWith(`${ORIGIN}/auth/google/claim?token=`);
+    expect(getSetting(d.db, "SUPER_ADMIN_CLAIM")).not.toBe(before);
+    expect(claimValid(d.db, new URL(link).searchParams.get("token")!, Date.now())).toBe(true);
+    d.store.upsertGoogleUser({ sub: "s1", email: "owner@example.com", claimSuperAdmin: true });
+    expect(claimLinkAtStart(d.db, d.env, Date.now())).toBeNull();
   });
 });
 

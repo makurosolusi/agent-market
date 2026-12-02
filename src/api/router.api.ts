@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 import type { AuthDeps } from "../auth/auth.routes.ts";
 import { handleAuth } from "../auth/auth.routes.ts";
+import { handleAvatar } from "../auth/avatar.store.ts";
 import type { AuthStore } from "../auth/auth.store.ts";
 import type { Signer } from "../signing/key.store.ts";
 import { writeLimits, type WriteLimits } from "../auth/write.limit.ts";
@@ -69,6 +70,7 @@ export function createApp(d: AppDeps) {
 
   async function route(req: Request, ip: string): Promise<Response> {
     const path = new URL(req.url).pathname;
+    if (path.startsWith("/assets/avatars/") && d.auth?.avatarsDir) return (await handleAvatar(req, d.auth.avatarsDir)) ?? notFound("Unknown route");
     if (path.startsWith("/assets/icons/") && d.iconsDir) {
       // Serving needs no sign-in, so it must work when OAuth is not configured.
       const cfg = d.auth?.cfg ?? { origin: d.info.url, githubClientId: "", githubClientSecret: "", sessionTtlMs: 0 };

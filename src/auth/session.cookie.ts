@@ -1,6 +1,8 @@
 // __Host- prefix forces Secure + Path=/ + no Domain, so subdomains cannot overwrite the cookie.
 export const SESSION_COOKIE = "__Host-session";
 export const TX_COOKIE = "__Host-oauth_tx";
+/** One-time super-admin claim set by the wizard's Finish (or the console claim link); see src/settings/setup.claim.ts. */
+export const CLAIM_COOKIE = "__Host-setup_claim";
 
 export function readCookie(req: Request, name: string): string | null {
   for (const part of (req.headers.get("cookie") ?? "").split(";")) {
