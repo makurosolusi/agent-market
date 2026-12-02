@@ -7,7 +7,8 @@ import { LogPanel, QueuePanel, ReportsPanel } from "../src/web/components/mod.pa
 import { MyAgentsView } from "../src/web/components/my.agents.view.tsx";
 import { ReportButton } from "../src/web/components/report.button.tsx";
 import { AboutPage } from "../src/web/pages/about.page.tsx";
-import { fileReport, getMe, isModerator, listReports, resolveReport } from "../src/web/lib/account.client.ts";
+import { fileReport, getMe, listReports, resolveReport } from "../src/web/lib/account.client.ts";
+import { isAdmin } from "../src/web/components/require.role.tsx";
 import { MarketError } from "../src/web/lib/market.client.ts";
 
 const noop = () => {};
@@ -90,13 +91,13 @@ describe("Report buttons", () => {
 });
 
 describe("account client", () => {
-  test("getMe: 401 means nobody is signed in; other failures throw; only moderator/admin count as moderators", async () => {
+  test("getMe: 401 means nobody is signed in; other failures throw; only admin and super_admin count as admins", async () => {
     stubFetch(Response.json({ error: { code: "unauthorized", message: "x" } }, { status: 401 }));
     expect(await getMe()).toBeNull();
     stubFetch(Response.json({ error: { code: "internal", message: "x" } }, { status: 500 }));
     await expect(getMe()).rejects.toBeInstanceOf(MarketError);
-    const me = (role: "user" | "moderator" | "admin") => ({ id: 1, handle: "h", displayName: "h", role });
-    expect([isModerator(null), isModerator(me("user")), isModerator(me("moderator")), isModerator(me("admin"))]).toEqual([false, false, true, true]);
+    const me = (role: "user" | "admin" | "super_admin") => ({ id: 1, handle: "h", displayName: "h", role });
+    expect([isAdmin(null), isAdmin(me("user")), isAdmin(me("admin")), isAdmin(me("super_admin"))]).toEqual([false, false, true, true]);
   });
   test("admin calls hit the right URLs; 204 resolves to null", async () => {
     const calls = stubFetch(new Response(null, { status: 204 }));

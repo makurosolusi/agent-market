@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { approveItem, isModerator, listLog, listQueue, listReports, rejectItem, resolveReport } from "@/lib/account.client.ts";
+import { approveItem, listLog, listQueue, listReports, rejectItem, resolveReport } from "@/lib/account.client.ts";
+import { isAdmin } from "@/components/require.role.tsx";
 import { useAsync } from "@/lib/use.async.ts";
 import { useMe } from "@/lib/use.me.ts";
 import { LogPanel, QueuePanel, ReportsPanel } from "@/components/mod.panels.tsx";
@@ -14,7 +15,7 @@ export function ModerationPage() {
   const [tab, setTab] = useState<Tab>("queue");
   const [n, setN] = useState(0);
   const [err, setErr] = useState<Error | null>(null);
-  const allowed = me.state === "ready" && isModerator(me.data);
+  const allowed = me.state === "ready" && isAdmin(me.data);
   const list = useAsync(async () => {
     if (!allowed) return null;
     return tab === "queue" ? { tab, page: await listQueue() } : tab === "reports" ? { tab, page: await listReports() } : { tab, page: await listLog() };

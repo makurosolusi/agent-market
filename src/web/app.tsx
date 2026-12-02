@@ -12,7 +12,7 @@ import { AboutPage } from "@/pages/about.page.tsx";
 import { BotsPage } from "@/pages/bots.page.tsx";
 import { BuilderPage } from "@/pages/builder.page.tsx";
 import { ModerationPage } from "@/pages/moderation.page.tsx";
-import { MyAgentsPage } from "@/pages/my.agents.page.tsx";
+import { ProfilePage } from "@/pages/profile/profile.page.tsx";
 import { LoginPage } from "@/pages/login.page.tsx";
 import { SettingsPage } from "@/pages/settings.page.tsx";
 import { SetupPage } from "@/pages/setup.page.tsx";
@@ -32,12 +32,11 @@ export function Page({ route, me }: { route: Route; me: Async<Me | null> }) {
     case "/about": return <AboutPage />;
     case "/login": return <LoginPage me={me} next={route.params.get("next")} />;
     case "/build": return <RequireRole me={me} need="user"><BuilderPage /></RequireRole>;
-    // TODO(T4 accounts-roles): /profile tabs (Overview, Hires, API tokens, Privacy); My bots is the existing page until then.
-    case "/profile": case "/profile/bots": return <RequireRole me={me} need="user"><MyAgentsPage /></RequireRole>;
     // TODO(T5 accounts-roles): /admin sidebar (Reports, Audit log, Featured, Categories) and /dev pages; the existing panels until then.
     case "/admin": return <RequireRole me={me} need="admin"><ModerationPage /></RequireRole>;
     case "/admin/settings": return <RequireRole me={me} need="admin"><SettingsPage /></RequireRole>;
   }
+  if (/^\/profile(\/|$)/.test(path)) return <RequireRole me={me} need="user"><ProfilePage me={me} path={path} /></RequireRole>;
   // Unknown paths inside a guarded area (/dev until T5) still ask for sign-in / the role first, so the 404 leaks nothing.
   const need = needFor(path);
   const notFound = <StatusPage code={404} title="Page not found" hint={`Nothing lives at ${path}.`} />;
