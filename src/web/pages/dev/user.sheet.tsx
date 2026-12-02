@@ -81,8 +81,8 @@ export function UserSheetBody({ d, me, ask, audit }: { d: UserDetail; me: Pick<M
         </dl>
       </Section>
       <Section title="Role">
-        <label className="block text-sm font-medium">Role
-          <select value={u.role} disabled={!!roleBlock} aria-describedby={roleBlock ? "role-why" : undefined} onChange={(e) => ask(u, "role", e.target.value as UserRole)} className={INPUT}>
+        <label className="block text-sm font-medium"><span className="sr-only">Role</span>
+          <select value={u.role} disabled={!!roleBlock} aria-describedby={roleBlock ? "role-why" : undefined} onChange={(e) => ask(u, "role", e.target.value as UserRole)} className={cn(INPUT, "mt-0")}>
             {(Object.keys(ROLE_LABEL) as UserRole[]).map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
           </select>
         </label>

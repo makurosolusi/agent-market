@@ -30,7 +30,7 @@ export function InviteForm({ onDone, onCancel }: { onDone: () => void; onCancel:
         onDone();
       }, toastError).finally(() => setBusy(false));
     }}>
-      <label className="block text-sm font-medium">Email<input name="email" type="email" required autoComplete="off" placeholder="name@company.com" className={INPUT} /></label>
+      <label className="block text-sm font-medium">Email<input name="email" type="email" required autoFocus autoComplete="off" placeholder="name@company.com" className={INPUT} /></label>
       <fieldset className="space-y-2">
         <legend className="text-sm font-medium">Role</legend>
         {TEAM_ROLES.map((r, i) => (

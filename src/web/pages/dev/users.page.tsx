@@ -122,8 +122,11 @@ export function UsersTable({ data, me, selected, onSelect, open, ask }: TablePro
     <div className="flex min-w-0 items-center gap-3">
       <Avatar u={u} />
       <div className="min-w-0">
-        <button type="button" onClick={(e) => { e.stopPropagation(); open(u.id); }} className="block max-w-full truncate text-left font-medium hover:underline">{u.displayName ?? u.handle}</button>
-        <p className="truncate text-xs text-muted-foreground">@{u.handle}{u.id === me?.id && " · you"}</p>
+        <p className="flex min-w-0 items-baseline gap-1.5">
+          <button type="button" onClick={(e) => { e.stopPropagation(); open(u.id); }} className="truncate text-left font-medium hover:underline">{u.displayName ?? u.handle}</button>
+          <span className="truncate text-xs text-muted-foreground">@{u.handle}</span>{u.id === me?.id && <Badge>you</Badge>}
+        </p>
+        <p className="truncate text-xs text-muted-foreground">{u.email ?? "No email"}</p>
       </div>
     </div>
   );
@@ -137,7 +140,7 @@ export function UsersTable({ data, me, selected, onSelect, open, ask }: TablePro
           <thead className="border-b bg-muted/40">
             <tr>
               <th scope="col" className={cn(th, "w-10")}><input type="checkbox" aria-label="Select all on this page" checked={all} disabled={!pickable.length} onChange={(e) => onSelect(pickable.map((u) => u.id), e.target.checked)} className="size-4" /></th>
-              <th scope="col" className={th}>User</th><th scope="col" className={th}>Email</th><th scope="col" className={th}>Role</th><th scope="col" className={th}>Status</th>
+              <th scope="col" className={th}>User</th><th scope="col" className={th}>Role</th><th scope="col" className={th}>Status</th>
               <th scope="col" className={th}>Joined</th><th scope="col" className={th}>Last sign-in</th><th scope="col" className={cn(th, "text-right")}>Bots</th>
               <th scope="col" className={th}><span className="sr-only">Actions</span></th>
             </tr>
@@ -146,8 +149,7 @@ export function UsersTable({ data, me, selected, onSelect, open, ask }: TablePro
             {data.items.map((u) => (
               <tr key={u.id} onClick={() => open(u.id)} data-selected={selected.has(u.id)} className="cursor-pointer hover:bg-surface-hover data-[selected=true]:bg-brand/5">
                 <td className="px-3 py-2.5">{check(u)}</td>
-                <td className="max-w-56 px-3 py-2.5">{who(u)}</td>
-                <td className="max-w-48 truncate px-3 py-2.5 text-muted-foreground">{u.email ?? "—"}</td>
+                <td className="max-w-72 px-3 py-2.5">{who(u)}</td>
                 <td className="px-3 py-2.5"><Badge tone={ROLE_TONE[u.role]}>{ROLE_LABEL[u.role]}</Badge></td>
                 <td className="px-3 py-2.5"><Badge tone={STATUS_TONE[u.status]}>{STATUS_LABEL[u.status]}</Badge></td>
                 <td className="px-3 py-2.5 whitespace-nowrap text-muted-foreground"><time dateTime={u.createdAt}>{shortDate(u.createdAt)}</time></td>

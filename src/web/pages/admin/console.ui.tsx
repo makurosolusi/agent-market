@@ -1,9 +1,10 @@
 /** Small building blocks of the /admin and /dev console: modal and side sheet, row menu, toasts, badges, tooltip, switch, skeletons. */
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { Icons, NOTICE_ICON } from "@/lib/icons.ts";
 import { cn } from "@/lib/cn.ts";
 
-export const BTN_SM = "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md border px-3 text-sm font-medium hover:bg-surface-hover disabled:opacity-50 aria-disabled:opacity-50";
+export const BTN_SM = "inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md border px-3 text-sm font-medium hover:bg-surface-hover disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-45 aria-disabled:hover:bg-transparent";
+const MENU_ROOM_PX = 320;
 export const ICON_BTN = "inline-flex size-9 items-center justify-center rounded-md hover:bg-surface-hover aria-disabled:opacity-40 disabled:opacity-40";
 
 /**
@@ -46,6 +47,8 @@ export interface MenuItem { label: string; icon?: ReactNode; onSelect: () => voi
 /** "⋯" button with a keyboard menu (arrows, Home/End, Esc returns focus). Disabled items stay focusable and say why. */
 export function ActionMenu({ label, items }: { label: string; items: MenuItem[] }) {
   const [open, setOpen] = useState(false);
+  // Fixed to the viewport so a scrolling table cannot clip it; opens upwards near the bottom edge.
+  const [pos, setPos] = useState<CSSProperties>({});
   const box = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const all = () => [...(box.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? [])];
@@ -53,8 +56,11 @@ export function ActionMenu({ label, items }: { label: string; items: MenuItem[] 
     if (!open) return;
     all()[0]?.focus();
     const outside = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const close = () => setOpen(false);
     document.addEventListener("mousedown", outside);
-    return () => document.removeEventListener("mousedown", outside);
+    window.addEventListener("resize", close);
+    window.addEventListener("scroll", close, true);
+    return () => { document.removeEventListener("mousedown", outside); window.removeEventListener("resize", close); window.removeEventListener("scroll", close, true); };
   }, [open]);
   const onKey = (e: KeyboardEvent) => {
     if (!open) return;
@@ -70,11 +76,16 @@ export function ActionMenu({ label, items }: { label: string; items: MenuItem[] 
   };
   return (
     <div ref={box} className="relative" onKeyDown={onKey} onClick={(e) => e.stopPropagation()}>
-      <button ref={button} type="button" aria-haspopup="menu" aria-expanded={open} aria-label={label} onClick={() => setOpen((o) => !o)} className={ICON_BTN}>
+      <button ref={button} type="button" aria-haspopup="menu" aria-expanded={open} aria-label={label} onClick={() => {
+        const r = button.current!.getBoundingClientRect();
+        const up = r.bottom > window.innerHeight - MENU_ROOM_PX;
+        setPos({ right: window.innerWidth - r.right, ...(up ? { bottom: window.innerHeight - r.top + 4 } : { top: r.bottom + 4 }) });
+        setOpen((o) => !o);
+      }} className={ICON_BTN}>
         <Icons.more aria-hidden className="size-4" />
       </button>
       {open && (
-        <div role="menu" aria-label={label} className="absolute right-0 z-30 mt-1 w-60 rounded-lg border bg-card p-1 shadow-lg">
+        <div role="menu" aria-label={label} style={pos} className="fixed z-30 w-60 rounded-lg border bg-card p-1 text-left shadow-lg">
           {items.map((m) => (
             <button key={m.label} type="button" role="menuitem" aria-disabled={m.disabledReason ? true : undefined}
               onClick={() => { if (m.disabledReason) return; setOpen(false); m.onSelect(); }}

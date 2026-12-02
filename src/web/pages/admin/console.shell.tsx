@@ -82,7 +82,7 @@ export function ConsoleShell({ me, current, actions, header = true, children }: 
           <nav aria-label="Breadcrumb">
             <ol className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
               <li><a href={area.href} className="hover:text-foreground">{area.label}</a></li>
-              {page && page.href !== area.href && <><li aria-hidden>/</li><li aria-current="page" className="text-foreground">{page.label}</li></>}
+              {page && <><li aria-hidden>/</li><li aria-current="page" className="text-foreground">{page.label}</li></>}
             </ol>
           </nav>
         </div>

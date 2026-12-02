@@ -17,11 +17,11 @@ export function uptime(s: number): string {
   return d ? `${d} d ${h} h` : h ? `${h} h ${m} min` : `${m} min`;
 }
 
-function Card({ icon, title, value, children, action }: { icon: ReactNode; title: string; value: ReactNode; children?: ReactNode; action?: ReactNode }) {
+function Card({ icon, title, value, children, action }: { icon: ReactNode; title: string; value?: ReactNode; children?: ReactNode; action?: ReactNode }) {
   return (
     <section className="flex flex-col gap-2 rounded-xl border bg-card p-4" aria-label={title}>
       <h2 className="flex items-center gap-2 text-sm text-muted-foreground [&>svg]:size-4">{icon}{title}</h2>
-      <div className="text-2xl font-semibold tracking-tight break-all">{value}</div>
+      {value !== undefined && <div className="text-2xl font-semibold tracking-tight break-all">{value}</div>}
       {children && <div className="text-sm text-muted-foreground">{children}</div>}
       {action && <div className="mt-auto pt-2">{action}</div>}
     </section>
@@ -42,16 +42,16 @@ export function SystemView({ s, busy, onBackup, onPrune }: { s: SystemInfo; busy
           {pending ? <Badge tone="warn">Pending: restart to apply</Badge> : <Badge tone="ok">Up to date</Badge>}
         </Card>
         <Card icon={<KeyRound aria-hidden />} title="Signing keys" value={s.signingKeys.length}>
-          <ul className="space-y-0.5">{s.signingKeys.map((k) => <li key={k.keyId} className="flex items-center gap-2 font-mono text-xs">{k.keyId}{k.active && <Badge tone="ok">active</Badge>}<span className="ml-auto">{shortDate(k.validFrom)}</span></li>)}</ul>
+          <ul className="space-y-0.5">{s.signingKeys.map((k) => <li key={k.keyId} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs"><span className="font-mono break-all">{k.keyId}</span>{k.active && <Badge tone="ok">active</Badge>}<span>from {shortDate(k.validFrom)}</span></li>)}</ul>
           {!active && <Badge tone="danger">No active key</Badge>}
         </Card>
         <Card icon={<HardDriveDownload aria-hidden />} title="Backups" value={s.backups ? s.backups.count : "—"}
           action={<button type="button" className={BTN_SM} disabled={!s.backups || busy !== ""} onClick={onBackup}><Icons.save aria-hidden className="size-4" />{busy === "backup" ? "Backing up…" : "Back up now"}</button>}>
           {!s.backups ? "In-memory database: nothing to back up." : s.backups.latest ? <>Latest <span className="font-mono text-xs break-all">{s.backups.latest.file}</span> · {byteSize(s.backups.latest.bytes)}</> : "No backups yet."}
         </Card>
-        <Card icon={<Icons.signOut aria-hidden />} title="Sessions" value="Expired sessions"
+        <Card icon={<Icons.signOut aria-hidden />} title="Sessions"
           action={<button type="button" className={BTN_SM} disabled={busy !== ""} onClick={onPrune}><Icons.delete aria-hidden className="size-4" />{busy === "prune" ? "Pruning…" : "Prune expired"}</button>}>
-          Removed automatically too; prune now to shrink the table.
+          Expired sessions are dropped automatically; prune now to shrink the table at once.
         </Card>
       </div>
       <section aria-labelledby="settings-h" className="space-y-2">
