@@ -17,6 +17,7 @@ import { blockingCount, PublishAction, Published, ReviewSection } from "../src/w
 import { BuilderPreview } from "../src/web/components/builder.preview.tsx";
 import { BuilderPage } from "../src/web/pages/builder.page.tsx";
 import { Archived, SaveAction } from "../src/web/pages/builder.edit.page.tsx";
+import { parseAgentMd } from "../src/publish/agent.parse.ts";
 import { bumpVersion, changesOf, formFromAgent } from "../src/web/lib/builder.edit.ts";
 import { needFor } from "../src/web/components/require.role.tsx";
 import { parseAgentDetail } from "../src/contract/contract.validate.ts";
@@ -222,6 +223,19 @@ describe("edit mode", () => {
     expect(agentMdOf(loaded)).toBe(md);
     expect(withTitle(loaded, "Renamed").slug).toBe("code-reviewer");
     expect(html(<IdentitySection form={loaded} set={noop} findings={[]} lockSlug />)).toMatch(/value="code-reviewer" readOnly=""|readOnly="" [^>]*value="code-reviewer"/);
+  });
+
+  test("extra frontmatter keys survive an edit; model and effort are editable; blocked keys are dropped", () => {
+    const rich = md.replace("tools: Read, Grep\n", "tools: Read, Grep\nmodel: sonnet\ncolor: blue\nhooks:\n  PreToolUse: x\nmcpServers: foo\npermissionMode: plan\neffort: high\nskills:\n  - a\n  - b\n");
+    const f = formFromAgent(detail, rich);
+    expect(f).toMatchObject({ model: "sonnet", effort: "high", extraFm: "color: blue\nskills:\n  - a\n  - b" });
+    const next = agentMdOf({ ...f, prompt: "Changed", effort: "low" });
+    const fm = parseAgentMd(next);
+    expect(fm.fm).toMatchObject({ model: "sonnet", color: "blue", effort: "low", skills: ["a", "b"] });
+    for (const k of ["hooks", "mcpServers", "permissionMode"]) expect(fm.fm).not.toHaveProperty(k);
+    expect(fm.body).toBe("Changed\n");
+    expect(changesOf(f, { ...f, effort: "low" })).toEqual({ listing: false, version: true });
+    expect(agentMdOf({ ...f, model: "", effort: "", extraFm: "" })).toBe(md);
   });
 
   test("listing-only edits patch in place; instructions or tools need a new version", () => {
