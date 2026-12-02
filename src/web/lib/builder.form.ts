@@ -114,7 +114,8 @@ export function hintsOf(s: StartInput): string {
 }
 
 export type FieldKey = "slug" | "description" | "tools" | "prompt" | "license" | "other";
-export interface Finding { field: FieldKey; blocking: boolean; message: string }
+/** `line`: 1-based prompt line a prompt finding points at, when the scan reports one (the editor marks it). */
+export interface Finding { field: FieldKey; blocking: boolean; message: string; line?: number }
 
 const FIELD_OF: Record<string, FieldKey> = { name: "slug", slug: "slug", description: "description", tools: "tools", prompt: "prompt", license: "license" };
 /** agent.md line → field, given agentMdOf's fixed layout (line 2 name, 3 description, 4 tools, 6+ prompt). */
@@ -125,7 +126,9 @@ export function findingsOf(r: LintReport | null): Finding[] {
   if (!r) return [];
   return [
     ...r.issues.map((i) => ({ field: FIELD_OF[i.field ?? ""] ?? (i.line ? fieldOfLine(i.line) : "other"), blocking: true, message: i.message })),
-    ...r.scan.findings.map((s) => ({ field: fieldOfLine(s.line), blocking: s.severity === "block", message: `${s.message} (line ${s.line})` })),
+    ...r.scan.findings.map((s) => ({
+      field: fieldOfLine(s.line), blocking: s.severity === "block", message: `${s.message} (line ${s.promptLine ?? s.line})`, ...(s.promptLine ? { line: s.promptLine } : {}),
+    })),
   ];
 }
 /** Step that shows a field, so a finding can link to it. */

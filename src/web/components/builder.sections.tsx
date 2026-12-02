@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import type { AgentIcon } from "../../contract/contract.types.ts";
 import {
   descriptionOf, DESCRIPTION_LIMIT, hasStatusReport, slugify, STATUS_SECTION, tagList, TAGS_MAX, TITLE_MAX, TOOL_GROUPS, withTitle, wordCount,
@@ -8,6 +9,7 @@ import { toolRisk } from "@/lib/tool.risk.ts";
 import { IconPicker } from "@/components/icon.picker.tsx";
 import { Field, FindingList, inputCls, StepSection } from "@/components/builder.fields.tsx";
 import { cn } from "@/lib/cn.ts";
+import { PromptEditor, type PromptEditorRef } from "@/components/prompt.editor.tsx";
 
 /** `lockSlug`: the slug of a published bot cannot change (edit mode). */
 export interface SectionProps { form: BotForm; set: (f: BotForm) => void; findings: Finding[]; lockSlug?: boolean }
@@ -65,6 +67,8 @@ export function JobSection({ form, set, findings }: SectionProps) {
 
 export function InstructionsSection({ form, set, findings }: SectionProps) {
   const words = wordCount(form.prompt);
+  const editor = useRef<PromptEditorRef>(null);
+  const promptFindings = at(findings, "prompt");
   return (
     <StepSection title="Instructions" intro="The system prompt: who the bot is, the steps it follows, what it must not do.">
       {!hasStatusReport(form.prompt) && (
@@ -73,8 +77,8 @@ export function InstructionsSection({ form, set, findings }: SectionProps) {
           <button type="button" className="min-h-11 rounded-md border border-current px-3 font-medium" onClick={() => set({ ...form, prompt: `${form.prompt.trimEnd()}\n\n${STATUS_SECTION}\n` })}>Add report section</button>
         </div>
       )}
-      <Field label="Prompt" hint="Markdown. Use headings (## Steps, ## Rules) and end with the STATUS report." count={{ n: words, max: PROMPT_WORD_BUDGET, unit: "words" }} findings={at(findings, "prompt")}>
-        <textarea rows={18} value={form.prompt} onChange={(e) => set({ ...form, prompt: e.target.value })} className={`${inputCls} py-2 font-mono leading-relaxed`} spellCheck={false} />
+      <Field label="Prompt" hint="Markdown. Use headings (## Steps, ## Rules) and end with the STATUS report." count={{ n: words, max: PROMPT_WORD_BUDGET, unit: "words" }} findings={promptFindings} onPick={(f) => f.line && editor.current?.reveal(f.line)}>
+        <PromptEditor ref={editor} value={form.prompt} onChange={(prompt) => set({ ...form, prompt })} findings={promptFindings} />
       </Field>
     </StepSection>
   );

@@ -2,6 +2,7 @@ import { chmodSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import index from "./web/index.html";
 import { createApp, fetchHandler } from "./api/router.api.ts";
+import { MONACO_PREFIX, serveMonaco } from "./api/monaco.assets.ts";
 import { loadBuilderConfig } from "./builder/builder.limits.ts";
 import { loadAuthConfig } from "./auth/auth.config.ts";
 import { randomId } from "./auth/auth.crypto.ts";
@@ -87,6 +88,7 @@ const routes = () => ({
   "/*": isSetUp(db, env) ? index : () => Response.redirect("/setup", 302),
   "/setup": index,
   "/v1/*": handle, "/auth/*": handle, "/api/auth/*": handle, "/.well-known/*": handle, "/assets/icons/*": handle, "/assets/avatars/*": handle,
+  [`${MONACO_PREFIX}*`]: serveMonaco,
 });
 
 const server = Bun.serve({
