@@ -7,7 +7,7 @@ import type { Database } from "bun:sqlite";
 /** Settings the wizard and the admin page may write. */
 export const EDITABLE_KEYS = [
   "MARKET_NAME", "PUBLIC_ORIGIN", "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "GITHUB_LOGIN",
-  "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET",
+  "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "LOCAL_LOGIN",
   "ANTHROPIC_API_KEY", "BUILDER_BASE_URL", "BUILDER_AUTH_HEADER", "BUILDER_MODEL",
   "BUILDER_USER_DAILY_DRAFTS", "BUILDER_DAILY_USD_CAP", "BUILDER_MAX_OUTPUT_TOKENS",
   "BUILDER_PRICE_IN_PER_MTOK", "BUILDER_PRICE_OUT_PER_MTOK",
@@ -46,6 +46,16 @@ export function effectiveEnv(db: Database, env: Env): Env {
 }
 
 /** Set up = the wizard finished, or the deployment is configured by env (PUBLIC_ORIGIN), as before the wizard existed. */
+/**
+ * Password sign-in (break-glass fallback, plan accounts-roles §2). LOCAL_LOGIN "on"/"off" decides; unset means on only
+ * when local password accounts exist, so fresh Google installs start without it and upgraded installs keep working.
+ */
+export function localLoginOn(db: Database, env: Env): boolean {
+  const v = env.LOCAL_LOGIN || getSetting(db, "LOCAL_LOGIN");
+  if (v) return v === "on";
+  return getSetting(db, LOCAL_ADMIN_PASSWORD_HASH) !== null || db.query("SELECT 1 FROM local_passwords LIMIT 1").get() !== null;
+}
+
 export const isSetUp = (db: Database, env: Env): boolean => getSetting(db, SETUP_DONE) === "1" || !!env.PUBLIC_ORIGIN;
 
 export interface SettingsView {

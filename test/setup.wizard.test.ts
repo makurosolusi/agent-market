@@ -221,6 +221,20 @@ describe("Google setup and the super-admin claim", () => {
     expect(getSetting(d.db, "SUPER_ADMIN_CLAIM")).toBeNull();
   });
 
+  test("LOCAL_LOGIN: off on a fresh Google install, on when local accounts exist, and the setting wins", async () => {
+    const login = (dd: SetupDeps) => handleSetup(req("POST", "/auth/local/login", { handle: "boss", password: PASSWORD }), REMOTE, dd).then((r) => r!);
+    const g = (await deps()).d;
+    await handleSetup(req("POST", "/v1/setup", googleSetup), LOCAL, g);
+    expect(await (await handleSetup(req("GET", "/v1/setup/status"), LOCAL, g))!.json()).toMatchObject({ localSignIn: false });
+    expect((await login(g)).status).toBe(403);
+    const l = (await deps()).d;
+    await handleSetup(req("POST", "/v1/setup", { ...googleSetup, admin: SETUP.admin }), LOCAL, l);
+    expect((await login(l)).status).toBe(204);
+    setSettings(l.db, { LOCAL_LOGIN: "off" });
+    expect((await login(l)).status).toBe(403);
+    expect(await (await handleSetup(req("GET", "/v1/setup/status"), LOCAL, l))!.json()).toMatchObject({ localSignIn: false });
+  });
+
   test("console claim link at start: only when set up with Google and no active super_admin; it replaces the old claim", async () => {
     const { d } = await deps();
     expect(claimLinkAtStart(d.db, d.env, Date.now())).toBeNull(); // not set up
