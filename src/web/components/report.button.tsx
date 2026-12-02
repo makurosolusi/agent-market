@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { fileReport, REPORT_REASONS } from "@/lib/account.client.ts";
+import { Icons } from "@/lib/icons.ts";
 import { MarketError } from "@/lib/market.client.ts";
 
 const NOTE_MAX = 500;
@@ -15,8 +16,8 @@ export function ReportButton({ kind, target, label = "Report" }: { kind: "agent"
   if (state === "sent") return <p role="status" className="text-sm text-muted-foreground">Thanks, your report was sent to the moderators.</p>;
   if (!open) {
     return (
-      <button type="button" onClick={() => setOpen(true)} aria-label={label === "Report" ? `Report this ${kind}` : undefined} className="inline-flex min-h-11 items-center rounded-md px-3 text-sm text-muted-foreground underline hover:bg-surface-hover">
-        {label}
+      <button type="button" onClick={() => setOpen(true)} aria-label={label === "Report" ? `Report this ${kind}` : undefined} className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-3 text-sm text-muted-foreground underline hover:bg-surface-hover">
+        <Icons.report aria-hidden className="size-4" />{label}
       </button>
     );
   }
@@ -40,9 +41,9 @@ export function ReportButton({ kind, target, label = "Report" }: { kind: "agent"
       <label className="block text-sm font-medium">Details (optional)
         <textarea value={note} maxLength={NOTE_MAX} onChange={(e) => setNote(e.target.value)} rows={3} className="mt-1 block w-full rounded-md border border-input bg-background p-3 text-sm" />
       </label>
-      {state !== "idle" && state !== "busy" && <p role="alert" className="text-sm text-danger">{state}</p>}
+      {state !== "idle" && state !== "busy" && <p role="alert" className="flex items-center gap-2 text-sm text-danger"><Icons.error aria-hidden className="size-4 shrink-0" />{state}</p>}
       <div className="flex gap-2">
-        <button type="submit" disabled={state === "busy"} className="min-h-11 rounded-md border px-4 text-sm font-medium">Send report</button>
+        <button type="submit" disabled={state === "busy"} className="inline-flex min-h-11 items-center gap-2 rounded-md border px-4 text-sm font-medium"><Icons.send aria-hidden className="size-4" />Send report</button>
         <button type="button" onClick={() => setOpen(false)} className="min-h-11 rounded-md px-4 text-sm">Cancel</button>
       </div>
     </form>

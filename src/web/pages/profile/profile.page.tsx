@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { listMyAgents, type Me } from "@/lib/account.client.ts";
 import { useAsync, type Async } from "@/lib/use.async.ts";
+import { PROFILE_TAB_ICON } from "@/lib/icons.ts";
 import { cn } from "@/lib/cn.ts";
 import { StatusPage } from "@/components/state.views.tsx";
 import { BotsTab } from "./bots.tab.tsx";
@@ -35,10 +36,11 @@ export function ProfilePage({ me, path }: { me: Async<Me | null>; path: string }
         <ul className="flex gap-1 border-b">
           {PROFILE_TABS.map(([p, label]) => {
             const count = countOf(p, bots, hires);
+            const Icon = PROFILE_TAB_ICON[p]!;
             return (
               <li key={p}>
                 <a href={p} aria-current={p === path ? "page" : undefined} className={cn("-mb-px inline-flex min-h-11 items-center gap-2 border-b-2 border-transparent px-3 text-sm font-medium whitespace-nowrap text-muted-foreground hover:text-foreground", p === path && "border-primary text-foreground")}>
-                  {label}{count !== null && <span className="rounded-full bg-muted px-2 text-xs tabular-nums">{count}</span>}
+                  <Icon aria-hidden className="size-4" />{label}{count !== null && <span className="rounded-full bg-muted px-2 text-xs tabular-nums">{count}</span>}
                 </a>
               </li>
             );

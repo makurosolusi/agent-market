@@ -176,7 +176,7 @@ describe("editor sections", () => {
         <PublishAction signedIn={signedIn} blocking={blockingCount(fs)} checking={false} busy={false} error={null} onPublish={noop} />
       </ReviewSection>);
     expect(review(true)).toContain("Fix 2 problems to publish");
-    expect(review(true)).toMatch(/<button[^>]*disabled=""[^>]*>Fix 2 problems/);
+    expect(review(true)).toMatch(/<button[^>]*disabled=""[^>]*>(<svg[^]*?<\/svg>)?Fix 2 problems/);
     expect(review(true)).toContain("Fix in Job");
     expect(review(false)).toContain("Sign in to publish");
     expect(html(<Published id="me/red-team" status="review" onAnother={noop} />)).toContain("In review");

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { CheckCircle2, Clock } from "lucide-react";
+import { Icons } from "@/lib/icons.ts";
 import { STEP_LABEL, STEP_OF, type Finding, type Step } from "@/lib/builder.form.ts";
 import { agentHref, loginHref } from "@/lib/path.route.ts";
 import { FindingList, StepSection } from "@/components/builder.fields.tsx";
@@ -15,7 +15,7 @@ export function ReviewSection({ title = "Review & publish", findings, checking, 
       <div aria-live="polite" className="space-y-3">
         {!signedIn && <p className="rounded-md bg-muted p-3 text-sm">The full safety scan runs when you sign in. Your work is saved in this browser.</p>}
         {checking && <p className="text-sm text-muted-foreground">Checking…</p>}
-        {!checking && findings.length === 0 && <p className="flex items-center gap-2 text-sm text-ok"><CheckCircle2 aria-hidden className="size-4" />No problems found.</p>}
+        {!checking && findings.length === 0 && <p className="flex items-center gap-2 text-sm text-ok"><Icons.published aria-hidden className="size-4" />No problems found.</p>}
         {steps.map((s) => (
           <div key={s} className="rounded-xl border p-3">
             <div className="flex items-center justify-between gap-2">
@@ -42,10 +42,10 @@ export function PublishAction({ signedIn, blocking, checking, busy, error, onPub
 }) {
   return (
     <>
-      {error && <p role="alert" className="rounded-md bg-danger-bg p-3 text-sm text-danger">{error}</p>}
+      {error && <p role="alert" className="flex items-start gap-2 rounded-md bg-danger-bg p-3 text-sm text-danger"><Icons.error aria-hidden className="mt-0.5 size-4 shrink-0" />{error}</p>}
       {signedIn
-        ? <button type="button" onClick={onPublish} disabled={busy || checking || blocking > 0} className={primaryBtn}>{busy ? "Publishing…" : checking ? "Checking…" : blocking ? fixLabel(blocking, "publish") : "Publish version 1.0.0"}</button>
-        : <a href={loginHref("/build")} className={primaryBtn}>Sign in to publish</a>}
+        ? <button type="button" onClick={onPublish} disabled={busy || checking || blocking > 0} className={primaryBtn}><Icons.publish aria-hidden className="size-4" />{busy ? "Publishing…" : checking ? "Checking…" : blocking ? fixLabel(blocking, "publish") : "Publish version 1.0.0"}</button>
+        : <a href={loginHref("/build")} className={primaryBtn}><Icons.signIn aria-hidden className="size-4" />Sign in to publish</a>}
     </>
   );
 }
@@ -55,16 +55,16 @@ export function Published({ id, status, onAnother }: { id: string; status: strin
   const review = status === "review";
   return (
     <div role="status" className="mx-auto max-w-xl space-y-3 rounded-xl border bg-card p-6 text-center">
-      {review ? <Clock aria-hidden className="mx-auto size-10 text-warn" /> : <CheckCircle2 aria-hidden className="mx-auto size-10 text-ok" />}
+      {review ? <Icons.review aria-hidden className="mx-auto size-10 text-warn" /> : <Icons.published aria-hidden className="mx-auto size-10 text-ok" />}
       <h1 className="text-2xl font-semibold">{review ? "In review" : "Published"}</h1>
       <p className="text-muted-foreground">{review
         ? "A moderator checks new authors' first bots and anything the scan flagged. You will see it listed once approved; track it under Profile → My bots."
         : "Your bot is listed in the market."}</p>
       <div className="flex flex-wrap justify-center gap-2">
-        <a href={agentHref(id)} className={primaryBtn}>{review ? `Open ${id}` : "Open"}</a>
+        <a href={agentHref(id)} className={primaryBtn}><Icons.view aria-hidden className="size-4" />{review ? `Open ${id}` : "Open"}</a>
         {!review && <ShareLink id={id} />}
-        <a href="/profile/bots" className={ghostBtn}>My bots</a>
-        <button type="button" onClick={onAnother} className={ghostBtn}>Create another</button>
+        <a href="/profile/bots" className={ghostBtn}><Icons.profile aria-hidden className="size-4" />My bots</a>
+        <button type="button" onClick={onAnother} className={ghostBtn}><Icons.build aria-hidden className="size-4" />Create another</button>
       </div>
     </div>
   );
@@ -82,5 +82,5 @@ function ShareLink({ id }: { id: string }) {
       setState("failed");
     }
   };
-  return <button type="button" onClick={copy} className={ghostBtn}>{state === "copied" ? "Link copied" : state === "failed" ? "Copy failed" : "Share link"}</button>;
+  return <button type="button" onClick={copy} className={ghostBtn}><Icons.share aria-hidden className="size-4" />{state === "copied" ? "Link copied" : state === "failed" ? "Copy failed" : "Share link"}</button>;
 }

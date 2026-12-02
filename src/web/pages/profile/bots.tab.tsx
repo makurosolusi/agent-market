@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { Plus, Search } from "lucide-react";
+import { Icons, STATUS_ICON } from "@/lib/icons.ts";
 import type { MyAgent } from "@/lib/account.client.ts";
 import type { Async } from "@/lib/use.async.ts";
 import { compactCount, relativeTime } from "@/lib/format.ts";
@@ -20,7 +20,8 @@ const EMPTY_HINT: Record<BotFilter, string> = {
 
 function StatusChip({ bot }: { bot: MyAgent }) {
   const s = botStatus(bot);
-  return <span className={cn("inline-flex rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap", STATUS_TONE[s] ?? "bg-muted")}>{s}</span>;
+  const Icon = STATUS_ICON[s] ?? Icons.info;
+  return <span className={cn("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap", STATUS_TONE[s] ?? "bg-muted")}><Icon aria-hidden className="size-3" />{s}</span>;
 }
 function Updated({ at }: { at?: string }) {
   if (!at) return <span className="text-muted-foreground">-</span>;
@@ -87,7 +88,7 @@ export function BotsTab({ bots, reload }: { bots: Async<MyAgent[]>; reload: () =
       <div className="flex flex-wrap items-center gap-2">
         <label className="relative min-w-0 flex-1 basis-56">
           <span className="sr-only">Search your bots</span>
-          <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Icons.search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search your bots" className="min-h-11 w-full rounded-md border border-input bg-background pr-3 pl-9 text-sm" />
         </label>
         <label className="flex items-center gap-2 text-sm text-muted-foreground">Sort
@@ -95,7 +96,7 @@ export function BotsTab({ bots, reload }: { bots: Async<MyAgent[]>; reload: () =
             {BOT_SORTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
           </select>
         </label>
-        <a href="/build" className="inline-flex min-h-11 items-center gap-1.5 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground"><Plus aria-hidden className="size-4" />New bot</a>
+        <a href="/build" className="inline-flex min-h-11 items-center gap-1.5 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground"><Icons.add aria-hidden className="size-4" />New bot</a>
       </div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
       <div className="-mx-4 max-w-[calc(100%+2rem)] overflow-x-auto px-4 sm:mx-0 sm:px-0">
@@ -113,12 +114,12 @@ export function BotsTab({ bots, reload }: { bots: Async<MyAgent[]>; reload: () =
       {bots.state === "loading" && !loaded && <Skeleton />}
       {bots.state === "error" && <ErrorState message={bots.error.message} onRetry={reload} />}
       {loaded && !all.length && (
-        <EmptyState title="You have not built a bot yet" hint="Describe one in the builder and it shows up here.">
-          <a href="/build" className="mt-3 inline-flex min-h-11 items-center rounded-md border px-4 text-sm font-medium">Build a bot</a>
+        <EmptyState icon={Icons.build} title="You have not built a bot yet" hint="Describe one in the builder and it shows up here.">
+          <a href="/build" className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-md border px-4 text-sm font-medium"><Icons.build aria-hidden className="size-4" />Build a bot</a>
         </EmptyState>
       )}
       {loaded && all.length > 0 && !shown.length && (
-        <EmptyState title={q.trim() ? `No bots match "${q.trim()}"` : `No ${filter.toLowerCase()} bots`} hint={q.trim() ? "Try another name or clear the search." : EMPTY_HINT[filter]} />
+        <EmptyState icon={Icons.search} title={q.trim() ? `No bots match "${q.trim()}"` : `No ${filter.toLowerCase()} bots`} hint={q.trim() ? "Try another name or clear the search." : EMPTY_HINT[filter]} />
       )}
       {shown.length > 0 && (
         <>
