@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { isAuthPath } from "../auth/google.oidc.ts";
 import { handleAuth, type AuthDeps } from "../auth/auth.routes.ts";
 import { handleAvatar } from "../auth/avatar.store.ts";
 import type { AuthStore } from "../auth/auth.store.ts";
@@ -76,9 +77,9 @@ export function createApp(d: AppDeps) {
     if (!READ.has(req.method) && path.startsWith("/v1/") && maintenanceBlocks(req)) {
       return apiError(503, "maintenance", "The market is in maintenance mode; changes are paused. Try again later.", undefined, { "Retry-After": "300" });
     }
-    if (path.startsWith("/auth/") || path === "/v1/me" || path.startsWith("/v1/me/")) {
+    if (isAuthPath(path) || path === "/v1/me" || path.startsWith("/v1/me/")) {
       if (!d.auth) return apiError(503, "auth_disabled", "Sign-in is not configured on this market");
-      return (path.startsWith("/auth/") ? await handleAuth(req, ip, d.auth) : (await handleMe(req, d.auth)) ?? handleMyHires(req, { db: d.db, cfg: d.auth.cfg, store: d.store, now }) ?? handleMyAgents(req, { db: d.db, cfg: d.auth.cfg, store: d.store, now })) ?? notFound("Unknown route");
+      return (isAuthPath(path) ? await handleAuth(req, ip, d.auth) : (await handleMe(req, d.auth)) ?? handleMyHires(req, { db: d.db, cfg: d.auth.cfg, store: d.store, now }) ?? handleMyAgents(req, { db: d.db, cfg: d.auth.cfg, store: d.store, now })) ?? notFound("Unknown route");
     }
     if (path.startsWith("/v1/") && (!READ.has(req.method) || path.startsWith("/v1/admin/") || path.startsWith("/v1/dev/"))) {
       if (!d.auth) return apiError(503, "auth_disabled", "Sign-in is not configured on this market");

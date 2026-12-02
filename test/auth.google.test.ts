@@ -41,14 +41,14 @@ beforeEach(async () => {
 const cookieOf = (r: Response, name: string) => r.headers.getSetCookie().find((c) => c.startsWith(`${name}=`))?.split(";")[0] ?? "";
 const get = (path: string, cookie = "") => handleAuth(new Request(`${ORIGIN}${path}`, { headers: { cookie } }), IP, d).then((r) => r!);
 
-/** Full browser round trip: /auth/google/login → stub consent → /auth/google/callback. */
+/** Full browser round trip: /auth/google/login → stub consent → /api/auth/callback/google. */
 async function signIn(account: StubAccount, o: { next?: string; cookie?: string; mangleTx?: (tx: string) => string } = {}) {
   const r1 = await get(`/auth/google/login${o.next ? `?next=${encodeURIComponent(o.next)}` : ""}`);
   expect(r1.status).toBe(302);
   const tx = cookieOf(r1, "__Host-oauth_tx");
   const { code, state } = s.authorize(r1.headers.get("location")!, account);
   const cookie = [o.mangleTx ? o.mangleTx(tx) : tx, o.cookie].filter(Boolean).join("; ");
-  return get(`/auth/google/callback?code=${code}&state=${state}`, cookie);
+  return get(`/api/auth/callback/google?code=${code}&state=${state}`, cookie);
 }
 
 const sessionUser = (r: Response) =>
@@ -60,7 +60,7 @@ describe("Google sign-in", () => {
     const q = new URL(r.headers.get("location")!);
     expect(q.origin + q.pathname).toBe("https://accounts.google.com/o/oauth2/v2/auth");
     expect(Object.fromEntries(q.searchParams)).toMatchObject({
-      client_id: s.clientId, redirect_uri: `${ORIGIN}/auth/google/callback`, response_type: "code", scope: "openid email profile",
+      client_id: s.clientId, redirect_uri: `${ORIGIN}/api/auth/callback/google`, response_type: "code", scope: "openid email profile",
       code_challenge_method: "S256", prompt: "select_account",
     });
     expect(q.searchParams.get("state")!.length).toBeGreaterThan(30);
@@ -96,11 +96,19 @@ describe("Google sign-in", () => {
     expect(authenticate(new Request(ORIGIN, { headers: { cookie: old } }), d.store, t)).toBeNull();
   });
 
+  test("the older /auth/google/callback path is still served as an alias (same flow, new redirect_uri sent to Google)", async () => {
+    const r1 = await get("/auth/google/login");
+    const { code, state } = s.authorize(r1.headers.get("location")!, ann);
+    const r = await get(`/auth/google/callback?code=${code}&state=${state}`, cookieOf(r1, "__Host-oauth_tx"));
+    expect(r.status).toBe(302);
+    expect(sessionUser(r)!.email).toBe("ann.lee@example.com");
+  });
+
   test("bad or missing state is refused before any token call", async () => {
     const r1 = await get("/auth/google/login");
     const { code } = s.authorize(r1.headers.get("location")!, ann);
-    expect((await get(`/auth/google/callback?code=${code}&state=forged`, cookieOf(r1, "__Host-oauth_tx"))).status).toBe(400);
-    expect((await get(`/auth/google/callback?code=${code}&state=x`)).status).toBe(400);
+    expect((await get(`/api/auth/callback/google?code=${code}&state=forged`, cookieOf(r1, "__Host-oauth_tx"))).status).toBe(400);
+    expect((await get(`/api/auth/callback/google?code=${code}&state=x`)).status).toBe(400);
     expect(s.tokenCalls).toBe(0);
   });
 

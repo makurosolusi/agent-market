@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { AiFields, SIGN_IN_KEYS, SignInFields, SiteFields } from "@/components/settings.fields.tsx";
+import { AiFields, SIGN_IN_KEYS, SiteFields } from "@/components/settings.fields.tsx";
+import { SignInFields } from "@/components/google.step.tsx";
 import { AccountsPanel } from "@/components/accounts.panel.tsx";
 import { ErrorState } from "@/components/state.views.tsx";
 import { getSettings, saveSettings, type Settings, type SettingsView } from "@/lib/setup.client.ts";

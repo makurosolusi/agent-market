@@ -10,12 +10,13 @@ import { openDb, sqliteAuthStore } from "./db/index.ts";
 import { startPruneJob } from "./jobs/downloads.prune.ts";
 import { withFirstGithubAdmin } from "./settings/local.admin.ts";
 import { handleSetup } from "./settings/setup.api.ts";
-import { claimLinkAtStart, claimValid } from "./settings/setup.claim.ts";
+import { claimLinkAtStart, claimValid, withSetupClaim } from "./settings/setup.claim.ts";
 import { effectiveEnv, isSetUp } from "./settings/settings.store.ts";
 import { DEFAULT_KEY_FILE, loadOrCreateSigner } from "./signing/key.store.ts";
 
-// Every setting has a default or lives in the settings table (first-run wizard at /setup); env vars only override.
-const DEFAULT_DB_PATH = "data/market.db";
+// Only what must exist before the wizard can run is env (PORT, HOST, DATA_DIR); every other setting has a default or
+// lives in the settings table (first-run wizard at /setup), and env vars only override it.
+const DEFAULT_DATA_DIR = "data";
 const DEFAULT_PORT = 3000;
 const DEFAULT_MIN_CLIENT_VERSION = "3.0.0";
 const AUTH_BURST = 30;
@@ -24,13 +25,14 @@ const BUILDER_BURST = 3;
 const DAY_MS = 86_400_000;
 
 const env = Bun.env;
-const dbPath = env.MARKET_DB_PATH ?? DEFAULT_DB_PATH;
+const dbPath = env.MARKET_DB_PATH || join(env.DATA_DIR || DEFAULT_DATA_DIR, "market.db");
 const dataDir = dirname(dbPath);
 process.umask(0o077); // the DB (settings table, incl. WAL) and the signing key hold secrets: owner-only files
 mkdirSync(dataDir, { recursive: true, mode: 0o700 });
 const db = openDb(dbPath);
 chmodSync(dbPath, 0o600); // also for a DB created before the umask existed
-const store = withFirstGithubAdmin(sqliteAuthStore(db), db);
+// The Google sign-in that consumes the wizard's claim finishes setup; rebuild so pages stop redirecting to /setup.
+const store = withSetupClaim(withFirstGithubAdmin(sqliteAuthStore(db), db), db, () => rebuild());
 const signer = await loadOrCreateSigner(env, join(dataDir, DEFAULT_KEY_FILE));
 startPruneJob(db);
 
@@ -48,7 +50,8 @@ const builderLimiter = tokenBucket(BUILDER_BURST, AUTH_WINDOW_MS);
 function buildApi() {
   const cfg = effectiveEnv(db, env);
   let auth = null;
-  if (isSetUp(db, env)) {
+  // Sign-in exists as soon as an origin is known (wizard step 1 saved it), so the first super admin can sign in.
+  if (cfg.PUBLIC_ORIGIN) {
     try {
       auth = { cfg: loadAuthConfig(cfg), store, fetch: (u: string, i?: RequestInit) => fetch(u, i), limiter: authLimiter, ipSalt, now: Date.now,
         verifyClaim: (t: string) => claimValid(db, t, Date.now()), avatarsDir: join(dataDir, "avatars") };
@@ -83,11 +86,12 @@ const handle = async (req: Request, srv: Srv): Promise<Response> =>
 const routes = () => ({
   "/*": isSetUp(db, env) ? index : () => Response.redirect("/setup", 302),
   "/setup": index,
-  "/v1/*": handle, "/auth/*": handle, "/.well-known/*": handle, "/assets/icons/*": handle, "/assets/avatars/*": handle,
+  "/v1/*": handle, "/auth/*": handle, "/api/auth/*": handle, "/.well-known/*": handle, "/assets/icons/*": handle, "/assets/avatars/*": handle,
 });
 
 const server = Bun.serve({
-  port: Number(env.PORT ?? DEFAULT_PORT),
+  port: Number(env.PORT || DEFAULT_PORT),
+  hostname: env.HOST || undefined,
   routes: routes(),
   fetch: handle,
   development: env.NODE_ENV !== "production" && { hmr: true, console: true },

@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { issueToken } from "../src/auth/api.token.ts";
 import { tokenBucket } from "../src/auth/rate.limit.ts";
-import { getAgent, openDb, sqliteAuthStore } from "../src/db/index.ts";
+import { getAgent, openDb, setRole, sqliteAuthStore } from "../src/db/index.ts";
+import { setSettings } from "../src/settings/settings.store.ts";
 import { handlePublish } from "../src/publish/publish.api.ts";
 import { handleSetup, type SetupDeps } from "../src/settings/setup.api.ts";
 import { loadOrCreateSigner } from "../src/signing/key.store.ts";
@@ -32,8 +33,11 @@ beforeAll(async () => {
     db, env: {}, store: sqliteAuthStore(db), signer: await loadOrCreateSigner({}, join(dir, "key.json")), setupToken: "",
     fetch: async () => Response.json({}), limiter: tokenBucket(100, 60_000), ipSalt: () => "s", now: Date.now, onChange: () => {},
   };
-  const r = await setup(req("POST", "/v1/setup", { settings: { PUBLIC_ORIGIN: ORIGIN }, admin: { handle: "boss", password: ADMIN_PW } }));
-  adminCookie = cookieOf(r);
+  // An install made by an older wizard: a local password super admin (new installs only get Google, see setup.wizard.test.ts).
+  const boss = d.store.upsertUser({ githubId: -1, handle: "boss", displayName: "boss", avatarUrl: null });
+  setRole(db, boss.id, "super_admin");
+  setSettings(db, { PUBLIC_ORIGIN: ORIGIN, SETUP_DONE: "1", LOCAL_ADMIN_USER_ID: String(boss.id), LOCAL_ADMIN_PASSWORD_HASH: await Bun.password.hash(ADMIN_PW) });
+  adminCookie = cookieOf(await setup(req("POST", "/auth/local/login", { handle: "boss", password: ADMIN_PW })));
 });
 
 describe("local author accounts", () => {
@@ -63,7 +67,7 @@ describe("local author accounts", () => {
     expect((await setup(req("POST", "/auth/local/login", { handle: "Ann", password: AUTHOR_PW }))).status).toBe(204);
     expect((await setup(req("POST", "/auth/local/login", { handle: "ann", password: "wrong wrong wrong" }))).status).toBe(401);
     expect((await setup(req("POST", "/auth/local/login", { handle: "nobody", password: AUTHOR_PW }))).status).toBe(401);
-    expect((await setup(req("POST", "/auth/local/login", { handle: "boss", password: ADMIN_PW }))).status).toBe(204); // admin still works
+    expect((await setup(req("POST", "/auth/local/login", { handle: "boss", password: ADMIN_PW }))).status).toBe(204); // the legacy local admin still works
   });
 
   test("a local author publishes with a session cookie and with an API token", async () => {

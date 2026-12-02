@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { testAi, type PingResult, type Settings, type SettingsView } from "@/lib/setup.client.ts";
 
-const input = "mt-1 block min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm font-normal disabled:opacity-60";
+export const input = "mt-1 block min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm font-normal disabled:opacity-60";
 /** Defaults the server applies when a field is left empty (src/builder/builder.limits.ts). */
 const DEFAULT_BASE_URL = "https://api.anthropic.com";
 const DEFAULT_MODEL = "claude-sonnet-5-5";
@@ -86,23 +86,3 @@ export function GithubFields({ origin, ...p }: FieldsProps & { origin: string })
 
 /** Settings keys of the sign-in section: only super admins change them (admins see them read-only). */
 export const SIGN_IN_KEYS = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "LOCAL_LOGIN"];
-
-/** Admin Settings › Sign-in: Google client id/secret with the redirect URI to register, and password sign-in on/off. */
-export function SignInFields({ origin, canEdit, ...p }: FieldsProps & { origin: string; canEdit: boolean }) {
-  const ro = !canEdit;
-  return (
-    <div className="space-y-3">
-      {ro && <p className="text-sm text-muted-foreground">Only super admins can change sign-in settings.</p>}
-      <p className="text-sm">Google redirect URI: <code className="break-all">{origin.replace(/\/+$/, "")}/auth/google/callback</code></p>
-      <Field {...p} k="GOOGLE_CLIENT_ID" label="Google client ID" readOnly={ro} />
-      <Field {...p} k="GOOGLE_CLIENT_SECRET" label="Google client secret" type="password" readOnly={ro} />
-      <label className="block text-sm font-medium">Password sign-in (break-glass)
-        <select name="LOCAL_LOGIN" value={p.v.LOCAL_LOGIN ?? ""} disabled={ro || p.view?.fromEnv.includes("LOCAL_LOGIN")} onChange={(e) => p.set("LOCAL_LOGIN", e.target.value)} className={input}>
-          <option value="">Default (on while local accounts exist)</option>
-          <option value="on">On</option>
-          <option value="off">Off</option>
-        </select>
-      </label>
-    </div>
-  );
-}

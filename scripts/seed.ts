@@ -12,14 +12,14 @@ import { seedTree } from "../src/signing/db.seed.ts";
 import { DEFAULT_KEY_FILE, loadOrCreateSigner } from "../src/signing/key.store.ts";
 import { importTree } from "../src/signing/package.import.ts";
 
-const DEFAULT_DB_PATH = "data/market.db"; // same default as src/server.ts
+const DEFAULT_DB_PATH = `${Bun.env.DATA_DIR || "data"}/market.db`; // same default as src/server.ts
 const dir = process.argv[2];
 const flag = (name: string) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined; };
 if (!dir) { console.error("usage: bun scripts/seed.ts <packages dir> [--db <path> | --out <dir>]"); process.exit(1); }
 
 try {
   const out = flag("--out");
-  const dbPath = flag("--db") ?? Bun.env.MARKET_DB_PATH ?? DEFAULT_DB_PATH;
+  const dbPath = flag("--db") ?? (Bun.env.MARKET_DB_PATH || DEFAULT_DB_PATH);
   const signer = await loadOrCreateSigner(Bun.env, join(dirname(dbPath), DEFAULT_KEY_FILE));
   if (out) {
     const n = await importTree(dir, signer, async (a) => {

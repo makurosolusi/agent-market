@@ -1,14 +1,12 @@
-/** Local accounts (the admin and authors, password sign-in, no GitHub needed) and the "first GitHub sign-in becomes admin" fallback. */
+/** Local accounts (a legacy local admin and authors, password sign-in when LOCAL_LOGIN allows it) and the "first GitHub sign-in becomes admin" fallback. */
 import type { Database } from "bun:sqlite";
 import type { AuthConfig } from "../auth/auth.config.ts";
 import { randomId, sha256Hex } from "../auth/auth.crypto.ts";
 import type { AuthStore } from "../auth/auth.store.ts";
 import { SESSION_COOKIE, setCookie } from "../auth/session.cookie.ts";
-import { getPasswordHash, getUserByHandle, getUserById, setRole, upsertGithubUser } from "../db/index.ts";
-import { ADMIN_FIRST_GITHUB, deleteSetting, getSetting, LOCAL_ADMIN_PASSWORD_HASH, LOCAL_ADMIN_USER_ID, setSettings } from "./settings.store.ts";
+import { getPasswordHash, getUserByHandle, getUserById, setRole } from "../db/index.ts";
+import { ADMIN_FIRST_GITHUB, deleteSetting, getSetting, LOCAL_ADMIN_PASSWORD_HASH, LOCAL_ADMIN_USER_ID } from "./settings.store.ts";
 
-/** GitHub ids are positive, so this id can never collide with a GitHub account. */
-const LOCAL_ADMIN_GITHUB_ID = -1;
 const HANDLE = /^[a-z0-9][a-z0-9-]{0,38}$/i;
 const PASSWORD_MIN = 10;
 const PASSWORD_MAX = 200;
@@ -20,14 +18,6 @@ export function adminInputError(handle: unknown, password: unknown): { field: st
     return { field: "admin.password", message: `admin password: ${PASSWORD_MIN}-${PASSWORD_MAX} characters` };
   }
   return null;
-}
-
-/** Creates (or re-points) the local admin user as super_admin; `hash` comes from Bun.password.hash. Call inside the setup transaction. */
-export function createLocalAdmin(db: Database, handle: string, hash: string): number {
-  const u = upsertGithubUser(db, { githubId: LOCAL_ADMIN_GITHUB_ID, handle, displayName: handle });
-  setRole(db, u.id, "super_admin");
-  setSettings(db, { [LOCAL_ADMIN_USER_ID]: String(u.id), [LOCAL_ADMIN_PASSWORD_HASH]: hash });
-  return u.id;
 }
 
 /** The user id of a local account (the admin, or an author an admin created) when handle and password match, else null. */
