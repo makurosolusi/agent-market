@@ -3,7 +3,7 @@ import type { AuthStore } from "./auth.store.ts";
 import { randomId, sha256Hex } from "./auth.crypto.ts";
 import { storeGoogleAvatar } from "./avatar.store.ts";
 import { authorizeUrl, fetchGithubProfile, type Fetch } from "./github.oauth.ts";
-import { googleAuthorizeUrl, googleSignIn, OidcError, oidcProvider } from "./google.oidc.ts";
+import { GOOGLE_CALLBACK_PATH, googleAuthorizeUrl, googleSignIn, isAuthPath, LEGACY_GOOGLE_CALLBACK_PATH, OidcError, oidcProvider } from "./google.oidc.ts";
 import { jwksCache, type JwksCache } from "./jwks.cache.ts";
 import { blocked, landing, refusal, safeNext, signIn } from "./auth.signin.ts";
 import { CLAIM_COOKIE, clearCookie, readCookie, SESSION_COOKIE, setCookie, TX_COOKIE } from "./session.cookie.ts";
@@ -56,17 +56,17 @@ async function googleCallback(req: Request, d: AuthDeps): Promise<Response> {
   return blocked(user, clear) ?? signIn(req, d, user, landing(user, next), clear);
 }
 
-/** Handles /auth/*; returns null for other paths. `ip` comes from server.requestIP (behind Caddy: forwarded header). */
+/** Handles /auth/* and the Google callback (GOOGLE_CALLBACK_PATH); returns null for other paths. `ip` comes from server.requestIP (behind Caddy: forwarded header). */
 export async function handleAuth(req: Request, ip: string, d: AuthDeps): Promise<Response | null> {
   const url = new URL(req.url);
   const path = url.pathname;
-  if (!path.startsWith("/auth/")) return null;
+  if (!isAuthPath(path)) return null;
   const now = d.now();
   if (!d.limiter.take(ipKey(ip, d.ipSalt()), now)) {
     return errorResponse(429, "rate_limited", "Too many auth requests", { "Retry-After": "60" });
   }
 
-  if (path.startsWith("/auth/google/") && !(d.cfg.googleClientId && d.cfg.googleClientSecret)) {
+  if ((path.startsWith("/auth/google/") || path === GOOGLE_CALLBACK_PATH) && !(d.cfg.googleClientId && d.cfg.googleClientSecret)) {
     return errorResponse(503, "google_disabled", "Google sign-in is not configured on this market; an admin can set it up under Settings");
   }
   if (path === "/auth/google/login" && req.method === "GET") {
@@ -80,7 +80,7 @@ export async function handleAuth(req: Request, ip: string, d: AuthDeps): Promise
       ],
     });
   }
-  if (path === "/auth/google/callback" && req.method === "GET") return googleCallback(req, d);
+  if ((path === GOOGLE_CALLBACK_PATH || path === LEGACY_GOOGLE_CALLBACK_PATH) && req.method === "GET") return googleCallback(req, d);
   // Console claim link (printed at start while no super_admin exists): binds the claim to this browser, then signs in.
   if (path === "/auth/google/claim" && req.method === "GET") {
     const token = url.searchParams.get("token") ?? "";

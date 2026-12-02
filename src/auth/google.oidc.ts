@@ -4,7 +4,12 @@ import { pkceChallenge } from "./auth.crypto.ts";
 import type { Fetch } from "./github.oauth.ts";
 import { verifyRs256, type JwksCache } from "./jwks.cache.ts";
 
-export const GOOGLE_CALLBACK_PATH = "/auth/google/callback";
+/** Redirect URI path registered at Google and sent in authorize + token requests (the Auth.js convention, so one Google client can serve several apps). */
+export const GOOGLE_CALLBACK_PATH = "/api/auth/callback/google";
+/** Older path, still served as the callback for sign-ins in flight; Google must have GOOGLE_CALLBACK_PATH registered. */
+export const LEGACY_GOOGLE_CALLBACK_PATH = "/auth/google/callback";
+/** True for paths handled by handleAuth (the /auth/* routes plus the Google callback). */
+export const isAuthPath = (path: string): boolean => path.startsWith("/auth/") || path === GOOGLE_CALLBACK_PATH;
 const LEEWAY_SEC = 60;
 
 export interface OidcProvider {

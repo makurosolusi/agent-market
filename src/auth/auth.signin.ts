@@ -2,7 +2,7 @@
 import type { AuthConfig } from "./auth.config.ts";
 import type { AuthStore, AuthUser } from "./auth.store.ts";
 import { randomId, sha256Hex } from "./auth.crypto.ts";
-import { canOpen, homeFor } from "./roles.ts";
+import { canOpen, homeFor, isSuperAdmin } from "./roles.ts";
 import { readCookie, SESSION_COOKIE, setCookie } from "./session.cookie.ts";
 
 /** A same-origin path from `?next=`, or null. */
@@ -16,10 +16,11 @@ export function safeNext(next: string | null, origin: string): string | null {
   }
 }
 
-/** Where to go after sign-in: `next` when this user may open it, else the role's home. */
+/** Where to go after sign-in: `next` when this user may open it, else the role's home. /setup only for a super admin (the wizard continues). */
 export function landing(u: AuthUser, next: string | null): string {
   const path = next?.split("?")[0] ?? "";
-  return next && path !== "/login" && path !== "/setup" && canOpen(u, path) ? next : homeFor(u);
+  const ok = path === "/setup" ? isSuperAdmin(u) : path !== "/login" && canOpen(u, path);
+  return next && ok ? next : homeFor(u);
 }
 
 const withCookies = (head: [string, string][], cookies: string[]): [string, string][] =>

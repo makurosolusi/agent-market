@@ -187,7 +187,7 @@ describe("/admin and /dev pages", () => {
     const view = { values: { PUBLIC_ORIGIN: "https://m.test" }, secrets: { GOOGLE_CLIENT_SECRET: true }, fromEnv: [] };
     const tag = (html: string, name: string) => html.match(new RegExp(`<(input|select)[^>]*name="${name}"[^>]*>`))![0];
     const admin = renderToStaticMarkup(<SettingsForm initial={view} />);
-    expect(admin).toContain("https://m.test/auth/google/callback");
+    expect(admin).toContain("https://m.test/api/auth/callback/google");
     expect(admin).toContain("Only super admins can change sign-in settings.");
     for (const k of ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "LOCAL_LOGIN"]) expect(tag(admin, k)).toContain('disabled=""');
     const sup = renderToStaticMarkup(<SettingsForm initial={view} canEditSignIn />);

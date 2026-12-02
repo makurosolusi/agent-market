@@ -2,6 +2,7 @@
  * Admin side of the settings API (split from setup.api.ts):
  *   GET|PUT /v1/admin/settings  admins; sign-in keys (SIGN_IN_KEYS) are super_admin only on PUT
  *   POST /v1/admin/users        admin creates a local author account (handle + password)
+ *   POST /v1/admin/claim        super_admin creates a one-time link: the Google account that signs in with it becomes super_admin
  * Every settings change writes one `setting.change` audit row naming the keys, never the values.
  */
 import { loadAuthConfig, type AuthConfig } from "../auth/auth.config.ts";
@@ -11,6 +12,7 @@ import { createLocalUser, getUserByHandle, logModeration } from "../db/index.ts"
 import { fail, readBody } from "../publish/publish.http.ts";
 import { adminInputError } from "./local.admin.ts";
 import { parseSettings } from "./settings.parse.ts";
+import { CLAIM_TTL_MS, claimLink, issueClaim } from "./setup.claim.ts";
 import { effectiveEnv, setSettings, settingsView, type SettingKey } from "./settings.store.ts";
 import type { SetupDeps } from "./setup.api.ts";
 
@@ -73,10 +75,25 @@ async function createAccount(req: Request, d: SetupDeps): Promise<Response> {
   return Response.json({ id: u.id, handle: u.handle }, { status: 201 });
 }
 
+/** One-time super-admin link for another Google account (replaces any older unused claim); audited without the token. */
+function createClaim(req: Request, d: SetupDeps): Response {
+  const p = adminCaller(req, d);
+  if (p instanceof Response) return p;
+  if (!isSuperAdmin(p.user)) return fail(403, "forbidden", "Only a super admin can create a super admin link");
+  const cfg = authCfg(d)!;
+  if (!(cfg.googleClientId && cfg.googleClientSecret)) return fail(409, "google_disabled", "Set up Google sign-in first");
+  const url = d.db.transaction(() => {
+    logModeration(d.db, { actorId: p.user.id, action: "claim.create", targetKind: "setting", targetId: 0, reason: "one-time super admin link" });
+    return claimLink(cfg.origin, issueClaim(d.db, d.now()));
+  })();
+  return Response.json({ url, expiresAt: d.now() + CLAIM_TTL_MS }, { status: 201 });
+}
+
 export async function handleAdminSettings(req: Request, d: SetupDeps): Promise<Response | null> {
   const path = new URL(req.url).pathname;
   const m = req.method;
   if (path === "/v1/admin/users" && m === "POST") return createAccount(req, d);
+  if (path === "/v1/admin/claim" && m === "POST") return createClaim(req, d);
   if (path !== "/v1/admin/settings" || (m !== "GET" && m !== "PUT")) return null;
   if (m === "PUT") return putSettings(req, d);
   return adminDenied(req, d) ?? Response.json(settingsView(d.db, d.env));

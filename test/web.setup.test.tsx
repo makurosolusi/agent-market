@@ -1,25 +1,56 @@
 import { expect, test } from "bun:test";
 import { loadMe } from "../src/web/lib/use.me.ts";
 import { renderToStaticMarkup } from "react-dom/server";
-import { GoogleStep } from "../src/web/components/google.step.tsx";
-import { Wizard } from "../src/web/pages/setup.page.tsx";
+import { GOOGLE_CALLBACK_PATH as WEB_CALLBACK, GoogleStep } from "../src/web/components/google.step.tsx";
+import { GOOGLE_CALLBACK_PATH } from "../src/auth/google.oidc.ts";
+import { FinishWizard, GoogleFirst, SIGN_IN_HREF } from "../src/web/pages/setup.page.tsx";
 import { SettingsForm } from "../src/web/pages/settings.page.tsx";
 
 const status = { setUp: false, canSetUp: true, siteName: null, googleSignIn: false, githubSignIn: false, localSignIn: false, signingKey: { keyId: "k1", publicKey: "cHVi", fingerprint: "aaaa:bbbb" } };
 
-test("wizard opens on step 1 (site name, public URL) and lists the Google sign-in step; no GitHub", () => {
-  const html = renderToStaticMarkup(<Wizard status={status} token={null} />);
+test("wizard step 1 is Google sign-in: editable URL, redirect URI, click path, client fields; no local-password admin and no GitHub", () => {
+  const html = renderToStaticMarkup(<GoogleFirst token={null} />);
   expect(html).toContain('aria-current="step"');
-  expect(html).toContain("1. Site");
-  expect(html).toContain("2. Google sign-in");
-  expect(html).toContain('name="PUBLIC_ORIGIN"');
-  expect(html).toContain(">Next<");
+  expect(html).toMatch(/aria-current="step"[^>]*>1\. Google sign-in/);
+  expect(html).toContain("2. Site");
+  expect(html).toMatch(/<input[^>]*name="PUBLIC_ORIGIN"/);
+  expect(html).toContain("/api/auth/callback/google</code>");
+  expect(html).toContain("Google Auth Platform");
+  expect(html).toMatch(/<input[^>]*name="GOOGLE_CLIENT_ID"/);
+  expect(html).toContain(">Save<");
+  expect(html).toContain("super admin");
+  expect(html).not.toMatch(/password instead|Admin handle|name="password"|name="handle"/);
   expect(html).not.toContain("GitHub");
+  expect(SIGN_IN_HREF).toBe("/auth/google/login?next=%2Fsetup");
+});
+
+test("after the sign-in the wizard continues as super admin with site, signing key and AI steps", () => {
+  const html = renderToStaticMarkup(<FinishWizard status={status} initial={{ values: { PUBLIC_ORIGIN: "https://m.test" }, secrets: { ANTHROPIC_API_KEY: false }, fromEnv: [] }} />);
+  expect(html).toContain("1. Google sign-in ✓");
+  expect(html).toMatch(/aria-current="step"[^>]*>2\. Site/);
+  expect(html).toContain('value="https://m.test"');
+  expect(html).toContain('name="MARKET_NAME"');
+  expect(html).toContain("Signed in as super admin");
+});
+
+test("Settings › Sign-in shows the redirect URI, the click path, a Test Google sign-in link and (super admin) the one-time link", () => {
+  const initial = { values: { PUBLIC_ORIGIN: "https://market.example.com" }, secrets: { GOOGLE_CLIENT_SECRET: true }, fromEnv: [] };
+  const html = renderToStaticMarkup(<SettingsForm initial={initial} canEditSignIn />);
+  expect(html).toContain(">https://market.example.com/api/auth/callback/google</code>");
+  expect(html).toContain("Publish app");
+  expect(html).toMatch(/href="\/auth\/google\/login[^"]*"[^>]*>Test Google sign-in</);
+  expect(html).toContain("Create one-time super admin link");
+  expect(renderToStaticMarkup(<SettingsForm initial={initial} />)).not.toContain("Create one-time super admin link");
+});
+
+test("the redirect URI the wizard shows is the one the server sends to Google (Auth.js path)", () => {
+  expect(WEB_CALLBACK).toBe(GOOGLE_CALLBACK_PATH);
+  expect(GOOGLE_CALLBACK_PATH).toBe("/api/auth/callback/google");
 });
 
 test("Google step shows the exact redirect URI with a Copy button, the console click path and the client fields", () => {
   const html = renderToStaticMarkup(<GoogleStep origin="https://market.example.com/" v={{}} set={() => {}} />);
-  expect(html).toContain(">https://market.example.com/auth/google/callback</code>");
+  expect(html).toContain(">https://market.example.com/api/auth/callback/google</code>");
   expect(html).toContain('aria-label="Copy redirect URI"');
   expect(html).toContain("Google Auth Platform");
   expect(html).toContain("Publish app");

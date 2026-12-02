@@ -1,11 +1,12 @@
 /**
  * First-run wizard and admin settings:
  *   GET  /v1/setup/status    public: set up?, may this caller run setup?, sign-in options, signing key fingerprint
- *   POST /v1/setup           once, before set up: localhost (no proxy headers) or the one-time X-Setup-Token
- *                            (Google and no local admin: sets the one-time super-admin claim cookie, see setup.claim.ts)
+ *   POST /v1/setup           before set up: localhost (no proxy headers) or the one-time X-Setup-Token; saves the
+ *                            Google client + origin and sets the one-time super-admin claim cookie (setup.claim.ts)
  *   POST /v1/setup/test-ai   one tiny Messages call with the given AI settings (setup caller, or admin afterwards)
  *   GET|PUT /v1/admin/settings  admins only; secrets are never returned, only set / not set
  *   POST /v1/admin/users     admin creates a local author account (handle + password)
+ *   POST /v1/admin/claim     super_admin creates a one-time "become super admin" Google sign-in link
  *   POST /auth/local/login   password sign-in for local accounts (the admin and authors)
  * Null for any other path.
  */
@@ -20,11 +21,11 @@ import { pingModel } from "../builder/builder.ping.ts";
 import type { FetchLike } from "../builder/builder.service.ts";
 import { fail, readBody } from "../publish/publish.http.ts";
 import { keyFingerprint, type Signer } from "../signing/key.store.ts";
-import { adminInputError, checkLocalLogin, createLocalAdmin, sessionCookie } from "./local.admin.ts";
+import { checkLocalLogin, sessionCookie } from "./local.admin.ts";
 import { adminDenied, authCfg, handleAdminSettings } from "./settings.admin.api.ts";
 import { CLAIM_TTL_MS, issueClaim } from "./setup.claim.ts";
 import { parseSettings } from "./settings.parse.ts";
-import { effectiveEnv, isSetUp, localLoginOn, SETUP_DONE, setSettings, settingsView } from "./settings.store.ts";
+import { effectiveEnv, isSetUp, localLoginOn, setSettings, settingsView } from "./settings.store.ts";
 
 export interface SetupDeps {
   db: Database;
@@ -76,6 +77,11 @@ function status(req: Request, ip: string, d: SetupDeps): Response {
   });
 }
 
+/**
+ * Wizard step 1 (repeatable until the first super admin signs in): saves the public origin and the Google client,
+ * and gives this browser a fresh one-time claim cookie. The Google sign-in that presents it becomes super_admin and
+ * finishes setup (withSetupClaim). There is no local-password admin here; scripts/users.ts is the break-glass tool.
+ */
 async function setup(req: Request, ip: string, d: SetupDeps): Promise<Response> {
   if (isSetUp(d.db, d.env)) return fail(409, "already_set_up", "This market is already set up; admins change settings under Settings");
   if (!setupAllowed(req, ip, d.setupToken)) return fail(403, "setup_forbidden", "Run setup from localhost, or open the setup link with the token printed in the server console");
@@ -86,29 +92,15 @@ async function setup(req: Request, ip: string, d: SetupDeps): Promise<Response> 
   if (!parsed.ok) return fail(400, "bad_field", parsed.message, { field: parsed.field });
   const merged = { ...effectiveEnv(d.db, d.env), ...parsed.values };
   if (!merged.PUBLIC_ORIGIN) return fail(400, "bad_field", "PUBLIC_ORIGIN is required", { field: "PUBLIC_ORIGIN" });
-  // Google sign-in (the first sign-in with the claim cookie becomes super_admin) or a local password admin.
-  const admin = body.admin as { handle?: unknown; password?: unknown } | null | undefined;
-  if (!admin) {
-    if (!(merged.GOOGLE_CLIENT_ID && merged.GOOGLE_CLIENT_SECRET)) {
-      return fail(400, "bad_field", "Set up Google sign-in (client id and secret) or use a local password admin", { field: "GOOGLE_CLIENT_ID" });
-    }
-    const claim = d.db.transaction(() => {
-      setSettings(d.db, { ...parsed.values, [SETUP_DONE]: "1" });
-      return issueClaim(d.db, d.now());
-    })();
-    d.onChange();
-    return Response.json(settingsView(d.db, d.env), { headers: { "Set-Cookie": setCookie(CLAIM_COOKIE, claim, CLAIM_TTL_MS / 1000) } });
+  if (!(merged.GOOGLE_CLIENT_ID && merged.GOOGLE_CLIENT_SECRET)) {
+    return fail(400, "bad_field", "Enter the Google client ID and client secret", { field: merged.GOOGLE_CLIENT_ID ? "GOOGLE_CLIENT_SECRET" : "GOOGLE_CLIENT_ID" });
   }
-  const bad = adminInputError(admin.handle, admin.password);
-  if (bad) return fail(400, "bad_field", bad.message, { field: bad.field });
-
-  const hash = await Bun.password.hash(admin.password as string);
-  const adminId = d.db.transaction(() => {
-    setSettings(d.db, { ...parsed.values, [SETUP_DONE]: "1" });
-    return createLocalAdmin(d.db, admin.handle as string, hash);
+  const claim = d.db.transaction(() => {
+    setSettings(d.db, parsed.values);
+    return issueClaim(d.db, d.now());
   })();
   d.onChange();
-  return Response.json(settingsView(d.db, d.env), { headers: { "Set-Cookie": sessionCookie(d.store, authCfg(d)!, adminId, d.now()) } });
+  return Response.json(settingsView(d.db, d.env), { headers: { "Set-Cookie": setCookie(CLAIM_COOKIE, claim, CLAIM_TTL_MS / 1000) } });
 }
 
 async function testAi(req: Request, d: SetupDeps): Promise<Response> {
