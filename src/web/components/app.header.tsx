@@ -31,6 +31,7 @@ export function AppHeader({ q }: { q: string }) {
           />
         </form>
         <nav aria-label="Main" className="ml-auto flex items-center gap-1">
+          <a href="#/builder" className="inline-flex min-h-11 items-center rounded-md px-3 text-sm hover:bg-surface-hover">Build</a>
           <a href="#/about" className="inline-flex min-h-11 items-center rounded-md px-3 text-sm hover:bg-surface-hover">About</a>
           <a href={LOGIN_PATH} className="inline-flex min-h-11 items-center gap-2 rounded-md border px-3 text-sm font-medium hover:bg-surface-hover">
             <LogIn aria-hidden className="size-4" /><span>Sign in<span className="max-sm:sr-only"> with GitHub</span></span>
