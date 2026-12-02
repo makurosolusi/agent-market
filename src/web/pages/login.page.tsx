@@ -8,7 +8,7 @@ import { useAsync } from "@/lib/use.async.ts";
 const GITHUB_LOGIN_PATH = "/auth/github/login";
 const input = "mt-1 block min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm font-normal";
 
-/** Sign-in: GitHub when configured, and the local admin's password form when one exists. */
+/** Sign-in: local accounts (password form). The GitHub button only shows when the server runs with GITHUB_LOGIN=on. */
 export function LoginPage() {
   const status = useAsync(() => getSetupStatus(null), "login-status");
   const [err, setErr] = useState<Error | null>(null);
@@ -18,17 +18,14 @@ export function LoginPage() {
   return (
     <div className="max-w-sm space-y-6">
       <h1 className="text-2xl font-semibold">Sign in</h1>
-      {s.githubSignIn
-        ? <a href={GITHUB_LOGIN_PATH} className="inline-flex min-h-11 items-center gap-2 rounded-md border px-4 text-sm font-medium hover:bg-surface-hover"><LogIn aria-hidden className="size-4" />Sign in with GitHub</a>
-        : <p className="text-sm text-muted-foreground">GitHub sign-in is not configured on this market. An admin can turn it on under Settings.</p>}
+      {s.githubSignIn && <a href={GITHUB_LOGIN_PATH} className="inline-flex min-h-11 items-center gap-2 rounded-md border px-4 text-sm font-medium hover:bg-surface-hover"><LogIn aria-hidden className="size-4" />Sign in with GitHub</a>}
       {s.localSignIn && (
-        <form className="space-y-3" aria-label="Admin sign-in" onSubmit={(e) => {
+        <form className="space-y-3" aria-label="Sign in" onSubmit={(e) => {
           e.preventDefault();
           const f = new FormData(e.currentTarget);
           setErr(null);
           localLogin(String(f.get("handle")), String(f.get("password"))).then(() => { location.href = "/#/"; location.reload(); }, (x: Error) => setErr(x));
         }}>
-          <h2 className="font-semibold">Admin</h2>
           <label className="block text-sm font-medium">Handle<input name="handle" required autoComplete="username" className={input} /></label>
           <label className="block text-sm font-medium">Password<input name="password" type="password" required autoComplete="current-password" className={input} /></label>
           {err && <p role="alert" className="text-sm text-danger">{err.message}</p>}

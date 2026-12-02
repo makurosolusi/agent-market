@@ -73,7 +73,7 @@ describe("setup endpoint", () => {
     });
     expect(changes()).toBe(1);
     const status = await (await handleSetup(req("GET", "/v1/setup/status"), LOCAL, d))!.json();
-    expect(status).toMatchObject({ setUp: true, canSetUp: false, githubSignIn: true, localSignIn: true });
+    expect(status).toMatchObject({ setUp: true, canSetUp: false, githubSignIn: false, localSignIn: true });
     expect(status.signingKey.fingerprint).toMatch(/^([0-9a-f]{4}:){7}[0-9a-f]{4}$/);
 
     const cookie = cookieOf(r);
@@ -81,6 +81,21 @@ describe("setup endpoint", () => {
     expect(view.status).toBe(200);
     expect(await view.text()).not.toContain(AI_KEY);
     expect((await handleSetup(req("POST", "/v1/setup", SETUP), LOCAL, d))!.status).toBe(409);
+  });
+
+  test("the local admin is required: setup without one is refused and nothing is saved", async () => {
+    const { d } = await deps();
+    const { admin: _, ...noAdmin } = SETUP;
+    const r = (await handleSetup(req("POST", "/v1/setup", noAdmin), LOCAL, d))!;
+    expect(r.status).toBe(400);
+    expect((await r.json()).error.field).toBe("admin");
+    expect(await (await handleSetup(req("GET", "/v1/setup/status"), LOCAL, d))!.json()).toMatchObject({ setUp: false });
+  });
+
+  test("GitHub sign-in shows as available only with GITHUB_LOGIN=on and client keys", async () => {
+    const { d } = await deps({ GITHUB_LOGIN: "on" });
+    await handleSetup(req("POST", "/v1/setup", SETUP), LOCAL, d);
+    expect(await (await handleSetup(req("GET", "/v1/setup/status"), LOCAL, d))!.json()).toMatchObject({ githubSignIn: true });
   });
 
   test("rejects invalid values naming the field", async () => {
@@ -148,18 +163,24 @@ describe("settings resolution", () => {
     expect(loadBuilderConfig({ ANTHROPIC_API_KEY: AI_KEY })!).toMatchObject({ apiUrl: "https://api.anthropic.com/v1/messages", authHeader: "x-api-key" });
   });
 
-  test("without GitHub OAuth settings the GitHub routes answer 503 github_disabled", async () => {
+  test("with GITHUB_LOGIN=on but no GitHub OAuth settings the GitHub routes answer 503 github_disabled", async () => {
     const { d } = await deps();
-    const auth = { cfg: { origin: ORIGIN, githubClientId: "", githubClientSecret: "", sessionTtlMs: 1000 }, store: d.store, fetch, limiter: tokenBucket(10, 60_000), ipSalt: () => "s", now: Date.now };
+    const auth = { cfg: { origin: ORIGIN, githubClientId: "", githubClientSecret: "", githubLogin: true, sessionTtlMs: 1000 }, store: d.store, fetch, limiter: tokenBucket(10, 60_000), ipSalt: () => "s", now: Date.now };
     const r = (await handleAuth(new Request(`${ORIGIN}/auth/github/login`), LOCAL, auth))!;
     expect(r.status).toBe(503);
     expect((await r.json()).error.code).toBe("github_disabled");
   });
 
-  test("with 'use GitHub later' the first GitHub sign-in becomes admin, the second does not", async () => {
+  test("GITHUB_LOGIN can be stored as a setting, and only 'on' is accepted", async () => {
     const { d } = await deps();
-    const { admin: _, ...noAdmin } = SETUP;
-    expect((await handleSetup(req("POST", "/v1/setup", noAdmin), LOCAL, d))!.status).toBe(200);
+    expect((await handleSetup(req("POST", "/v1/setup", { ...SETUP, settings: { ...SETUP.settings, GITHUB_LOGIN: "yes" } }), LOCAL, d))!.status).toBe(400);
+    await handleSetup(req("POST", "/v1/setup", { ...SETUP, settings: { ...SETUP.settings, GITHUB_LOGIN: "on" } }), LOCAL, d);
+    expect(effectiveEnv(d.db, d.env).GITHUB_LOGIN).toBe("on");
+  });
+
+  test("legacy ADMIN_FIRST_GITHUB: the first GitHub sign-in becomes admin, the second does not", async () => {
+    const { d } = await deps();
+    setSettings(d.db, { ADMIN_FIRST_GITHUB: "1" });
     const store = withFirstGithubAdmin(d.store, d.db);
     expect(store.upsertUser({ githubId: 1, handle: "first", displayName: "first", avatarUrl: null }).role).toBe("admin");
     expect(store.upsertUser({ githubId: 2, handle: "second", displayName: "second", avatarUrl: null }).role).toBe("user");

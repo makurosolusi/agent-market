@@ -1,4 +1,5 @@
 import { beforeEach, expect, test } from "bun:test";
+import { loadAuthConfig } from "../src/auth/auth.config.ts";
 import { handleAuth, type AuthDeps } from "../src/auth/auth.routes.ts";
 import { handleMe } from "../src/api/me.api.ts";
 import { tokenBucket } from "../src/auth/rate.limit.ts";
@@ -16,7 +17,7 @@ beforeEach(() => {
   calls = [];
   t = 1_000_000;
   d = {
-    cfg: { origin: ORIGIN, githubClientId: "cid", githubClientSecret: "sec", sessionTtlMs: 60_000 },
+    cfg: { origin: ORIGIN, githubClientId: "cid", githubClientSecret: "sec", githubLogin: true, sessionTtlMs: 60_000 },
     store: mem.store,
     limiter: tokenBucket(5, 60_000),
     ipSalt: () => "salt",
@@ -128,4 +129,14 @@ test("auth endpoints rate limited per IP hash -> 429", async () => {
   expect(codes.slice(0, 5)).toEqual([302, 302, 302, 302, 302]);
   expect(codes[5]).toBe(429);
   expect((await handleAuth(new Request(`${ORIGIN}/auth/github/login`), "8.8.8.8", d))!.status).toBe(302);
+});
+
+test("GitHub routes answer 404 unless GITHUB_LOGIN=on", async () => {
+  const off = { ...d, cfg: { ...d.cfg, githubLogin: false } };
+  for (const path of ["/auth/github/login", "/auth/github/callback?code=c&state=x"]) {
+    expect((await handleAuth(new Request(`${ORIGIN}${path}`), "1.1.1.1", off))!.status).toBe(404);
+  }
+  expect(loadAuthConfig({ PUBLIC_ORIGIN: ORIGIN }).githubLogin).toBe(false);
+  expect(loadAuthConfig({ PUBLIC_ORIGIN: ORIGIN, GITHUB_LOGIN: "on" }).githubLogin).toBe(true);
+  expect((await handleAuth(new Request(`${ORIGIN}/auth/github/login`), "1.1.1.1", d))!.status).toBe(302);
 });

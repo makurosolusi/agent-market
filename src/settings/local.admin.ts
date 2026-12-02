@@ -1,10 +1,10 @@
-/** The optional local admin (password sign-in, no GitHub needed) and the "first GitHub sign-in becomes admin" fallback. */
+/** Local accounts (the admin and authors, password sign-in, no GitHub needed) and the "first GitHub sign-in becomes admin" fallback. */
 import type { Database } from "bun:sqlite";
 import type { AuthConfig } from "../auth/auth.config.ts";
 import { randomId, sha256Hex } from "../auth/auth.crypto.ts";
 import type { AuthStore } from "../auth/auth.store.ts";
 import { SESSION_COOKIE, setCookie } from "../auth/session.cookie.ts";
-import { getUserById, setRole, upsertGithubUser } from "../db/index.ts";
+import { getPasswordHash, getUserByHandle, getUserById, setRole, upsertGithubUser } from "../db/index.ts";
 import { ADMIN_FIRST_GITHUB, deleteSetting, getSetting, LOCAL_ADMIN_PASSWORD_HASH, LOCAL_ADMIN_USER_ID, setSettings } from "./settings.store.ts";
 
 /** GitHub ids are positive, so this id can never collide with a GitHub account. */
@@ -30,13 +30,14 @@ export function createLocalAdmin(db: Database, handle: string, hash: string): nu
   return u.id;
 }
 
-/** The local admin's user id when handle and password match, else null. */
-export async function checkLocalAdmin(db: Database, handle: unknown, password: unknown): Promise<number | null> {
-  const hash = getSetting(db, LOCAL_ADMIN_PASSWORD_HASH);
-  const u = getUserById(db, Number(getSetting(db, LOCAL_ADMIN_USER_ID)));
-  if (!hash || !u || typeof handle !== "string" || typeof password !== "string") return null;
-  const ok = await Bun.password.verify(password, hash);
-  return ok && handle.toLowerCase() === u.handle.toLowerCase() && !u.bannedAt ? u.id : null;
+/** The user id of a local account (the admin, or an author an admin created) when handle and password match, else null. */
+export async function checkLocalLogin(db: Database, handle: unknown, password: unknown): Promise<number | null> {
+  if (typeof handle !== "string" || typeof password !== "string") return null;
+  const admin = getUserById(db, Number(getSetting(db, LOCAL_ADMIN_USER_ID)));
+  const u = admin && handle.toLowerCase() === admin.handle.toLowerCase() ? admin : getUserByHandle(db, handle);
+  const hash = u ? (u === admin ? getSetting(db, LOCAL_ADMIN_PASSWORD_HASH) : getPasswordHash(db, u.id)) : null;
+  if (!u || !hash) return null;
+  return (await Bun.password.verify(password, hash)) && !u.bannedAt ? u.id : null;
 }
 
 /** Starts a session and returns its Set-Cookie value. */

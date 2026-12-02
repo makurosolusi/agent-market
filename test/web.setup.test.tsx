@@ -14,12 +14,22 @@ test("wizard opens on step 1 with site name, public URL and the first admin", ()
   expect(html).toContain(">Next<");
 });
 
+test("wizard has no GitHub step and the local admin is required (no skip)", () => {
+  const html = renderToStaticMarkup(<Wizard status={status} token={null} />);
+  expect(html).not.toContain("GitHub");
+  expect(html).not.toContain("Skip; the first person");
+  expect(html).toContain('name="handle"');
+  expect(html).toContain('name="password"');
+});
+
 test("settings form never shows saved secrets and locks env-pinned fields", () => {
   const html = renderToStaticMarkup(<SettingsForm initial={{ values: { BUILDER_BASE_URL: "https://proxy.test", BUILDER_MODEL: "m" }, secrets: { ANTHROPIC_API_KEY: true, GITHUB_CLIENT_SECRET: false }, fromEnv: ["BUILDER_MODEL"] }} />);
   const tag = (name: string) => html.match(new RegExp(`<input[^>]*name="${name}"[^>]*>`))![0];
   expect(tag("ANTHROPIC_API_KEY")).toContain('value=""');
   expect(tag("ANTHROPIC_API_KEY")).toContain('placeholder="Saved; leave empty to keep"');
-  expect(tag("GITHUB_CLIENT_SECRET")).not.toContain("Saved");
+  expect(html).not.toContain("GITHUB_CLIENT_SECRET"); // GitHub sign-in is hidden for now
+  expect(html).not.toContain("GitHub");
+  expect(html).toContain("Create account"); // local author accounts are created here
   expect(tag("BUILDER_MODEL")).toContain('disabled=""');
   expect(html).toContain("Set by the BUILDER_MODEL environment variable");
   expect(html).toContain("https://proxy.test");

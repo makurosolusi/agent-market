@@ -18,6 +18,7 @@ const RULES: Record<SettingKey, (v: string) => string | null> = {
   PUBLIC_ORIGIN: (v) => httpUrl(v)?.origin ?? null,
   GITHUB_CLIENT_ID: (v) => (/^[\w.-]{1,100}$/.test(v) ? v : null),
   GITHUB_CLIENT_SECRET: token,
+  GITHUB_LOGIN: (v) => (v === "on" ? v : null),
   ANTHROPIC_API_KEY: token,
   BUILDER_BASE_URL: (v) => (httpUrl(v) ? v.replace(/\/+$/, "") : null),
   BUILDER_AUTH_HEADER: (v) => (v === "x-api-key" || v === "bearer" ? v : null),

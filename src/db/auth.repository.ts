@@ -53,6 +53,7 @@ export function sqliteAuthStore(db: Database): AuthStore {
         db.query("DELETE FROM hires WHERE user_id = ?").run(id);
         db.query("DELETE FROM api_tokens WHERE user_id = ?").run(id);
         db.query("DELETE FROM sessions WHERE user_id = ?").run(id);
+        db.query("DELETE FROM local_passwords WHERE user_id = ?").run(id);
         db.query("DELETE FROM builder_usage WHERE user_id = ?").run(id);
         const owned = db.query("SELECT id FROM agents WHERE author_id = ? AND status <> 'removed'").all(id) as { id: number }[];
         for (const a of owned) setAgentStatus(db, a.id, "unlisted");
