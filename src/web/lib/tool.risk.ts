@@ -1,10 +1,11 @@
 export type RiskLevel = "low" | "medium" | "high";
 export interface ToolRisk { level: RiskLevel; /** Plain-word meaning shown next to the tool name. */ label: string }
 
-const LOW: Record<string, string> = { Read: "Reads files", Grep: "Searches files", Glob: "Lists files", LS: "Lists files" };
+const LOW: Record<string, string> = { Read: "Reads files", Grep: "Searches files", Glob: "Lists files", LS: "Lists files", TodoWrite: "Keeps a task list", ExitPlanMode: "Leaves plan mode" };
 const MEDIUM: Record<string, string> = {
   Edit: "Changes files", MultiEdit: "Changes files", Write: "Creates files", NotebookEdit: "Changes notebooks",
   WebFetch: "Fetches web pages", WebSearch: "Searches the web", Task: "Starts subagents", Agent: "Starts subagents",
+  BashOutput: "Reads shell output", KillShell: "Stops shell commands", SlashCommand: "Runs slash commands",
 };
 
 /** Plain-word risk of a Claude Code tool: Bash can run anything (high), writes and network are medium, reads are low. */

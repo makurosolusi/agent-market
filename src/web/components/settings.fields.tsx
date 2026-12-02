@@ -63,7 +63,7 @@ export function AiFields({ token, ...p }: FieldsProps & { token: string | null }
         <div className="mt-2 grid gap-3 sm:grid-cols-2">
           <Field {...p} k="BUILDER_USER_DAILY_DRAFTS" label="Drafts per user per day" type="number" placeholder="10" />
           <Field {...p} k="BUILDER_DAILY_USD_CAP" label="Daily budget (USD)" type="number" placeholder="5" />
-          <Field {...p} k="BUILDER_MAX_OUTPUT_TOKENS" label="Max output tokens" type="number" placeholder="2000" />
+          <Field {...p} k="BUILDER_MAX_OUTPUT_TOKENS" label="Max output tokens" type="number" placeholder="4000" />
           <Field {...p} k="BUILDER_PRICE_IN_PER_MTOK" label="Input price (USD / MTok)" type="number" placeholder="2" />
           <Field {...p} k="BUILDER_PRICE_OUT_PER_MTOK" label="Output price (USD / MTok)" type="number" placeholder="10" />
         </div>
