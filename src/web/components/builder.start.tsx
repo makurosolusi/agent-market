@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { PencilLine, Sparkles } from "lucide-react";
+import { Icons } from "@/lib/icons.ts";
 import { ACCESS, EXAMPLES, GOAL_MAX, TONES, type StartInput } from "@/lib/builder.form.ts";
 import type { ErrorView } from "@/lib/builder.error.ts";
 import { CATEGORIES } from "@/lib/categories.ts";
@@ -19,11 +20,11 @@ export const ghostBtn = `${btn} border hover:bg-surface-hover`;
 export function DraftError({ view, onRetry, onManual }: { view: ErrorView; onRetry: () => void; onManual: () => void }) {
   return (
     <div role="alert" className="rounded-xl border border-danger/30 bg-danger-bg p-4 text-danger">
-      <p className="font-medium">{view.title}</p>
+      <p className="flex items-center gap-2 font-medium"><Icons.error aria-hidden className="size-4 shrink-0" />{view.title}</p>
       <p className="mt-1 text-sm break-words">{view.message}</p>
       <div className="mt-3 flex flex-wrap gap-2">
-        {view.signIn && <a href={loginHref("/build")} className={`${btn} bg-danger text-danger-bg`}>Sign in</a>}
-        {view.retry && <button type="button" onClick={onRetry} className={`${btn} border border-current`}>Try again</button>}
+        {view.signIn && <a href={loginHref("/build")} className={`${btn} bg-danger text-danger-bg`}><Icons.signIn aria-hidden className="size-4" />Sign in</a>}
+        {view.retry && <button type="button" onClick={onRetry} className={`${btn} border border-current`}><Icons.retry aria-hidden className="size-4" />Try again</button>}
         {view.manual && <button type="button" onClick={onManual} className={`${btn} border border-current`}>Build manually instead</button>}
         {view.settings && <a href="/admin/settings" className={`${btn} underline`}>Open Admin → Settings</a>}
       </div>
@@ -97,7 +98,7 @@ export function StartStep({ start, onChange, signedIn, drafting, error, onDraft,
           </details>
           {drafting ? null : signedIn
             ? <button disabled={short} className={primaryBtn}><Sparkles aria-hidden className="size-4" />Draft with AI</button>
-            : <p className="flex flex-wrap items-center gap-3 text-sm"><a href={loginHref("/build")} className={primaryBtn}>Sign in to draft with AI</a>
+            : <p className="flex flex-wrap items-center gap-3 text-sm"><a href={loginHref("/build")} className={primaryBtn}><Icons.signIn aria-hidden className="size-4" />Sign in to draft with AI</a>
                 <span className="text-muted-foreground">Your text is kept. Building manually works without signing in.</span></p>}
         </form>
       )}
@@ -105,7 +106,7 @@ export function StartStep({ start, onChange, signedIn, drafting, error, onDraft,
       {mode === "manual" && (
         <div className="rounded-xl border bg-card p-4">
           <p className="text-sm">You will name the bot, describe its job, write its instructions and pick its tools. The preview updates as you type.</p>
-          <button type="button" onClick={onScratch} className={`${primaryBtn} mt-3`}>Open the editor</button>
+          <button type="button" onClick={onScratch} className={`${primaryBtn} mt-3`}><Icons.edit aria-hidden className="size-4" />Open the editor</button>
         </div>
       )}
       {drafting && <Drafting onCancel={onCancel} onManual={onScratch} />}

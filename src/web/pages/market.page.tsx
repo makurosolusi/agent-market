@@ -1,5 +1,6 @@
 import type { AgentSummary } from "../../contract/contract.types.ts";
 import { parseAgentList } from "../../contract/contract.validate.ts";
+import { Icons } from "@/lib/icons.ts";
 import { BotFace } from "@/bots/index.ts";
 import { CATEGORIES } from "@/lib/categories.ts";
 import { cn } from "@/lib/cn.ts";
@@ -59,7 +60,7 @@ function Shelf({ title, load, seeAll, k }: { title: string; load: (s: AbortSigna
     <section aria-label={title} className="space-y-3">
       <div className="flex items-center justify-between">
         <h2 className="text-xl font-semibold">{title}</h2>
-        {seeAll && <a href={seeAll} className="inline-flex min-h-11 items-center px-2 text-sm font-medium text-brand hover:underline">See all</a>}
+        {seeAll && <a href={seeAll} className="inline-flex min-h-11 items-center gap-1 px-2 text-sm font-medium text-brand hover:underline">See all<Icons.next aria-hidden className="size-4" /></a>}
       </div>
       {r.state === "loading" && <div role="status" aria-label={`Loading ${title}`} className="h-44 animate-pulse rounded-xl border bg-muted" />}
       {r.state === "error" && <ErrorState message={r.error.message} />}

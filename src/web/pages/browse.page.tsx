@@ -1,6 +1,7 @@
 import { useAgentList } from "@/lib/use.agent.list.ts";
 import { navigate, pathHref, type Route } from "@/lib/path.route.ts";
 import { AgentCard } from "@/components/agent.card.tsx";
+import { Icons } from "@/lib/icons.ts";
 import { EmptyState, ErrorState, LoadingGrid } from "@/components/state.views.tsx";
 import type { ListQuery } from "@/lib/market.client.ts";
 
@@ -36,8 +37,8 @@ export function BrowseResults({ route, title }: { route: Route; title: string })
       {list.status === "ready" && list.items.length === 0 && (
         <EmptyState title="No bots found" hint={q || category ? "Try a different search or clear the filters." : "Nothing has been published yet."}>
           {q || category
-            ? <a href="/market" className="mt-3 inline-flex min-h-11 items-center underline">Clear filters</a>
-            : <a href="/build" className="mt-3 inline-flex min-h-11 items-center rounded-md border px-4 text-sm font-medium">Build the first one</a>}
+            ? <a href="/market" className="mt-3 inline-flex min-h-11 items-center gap-2 underline"><Icons.close aria-hidden className="size-4" />Clear filters</a>
+            : <a href="/build" className="mt-3 inline-flex min-h-11 items-center gap-2 rounded-md border px-4 text-sm font-medium"><Icons.build aria-hidden className="size-4" />Build the first one</a>}
         </EmptyState>
       )}
       {list.items.length > 0 && (
@@ -45,8 +46,8 @@ export function BrowseResults({ route, title }: { route: Route; title: string })
           <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">{list.items.map((a) => <AgentCard key={a.id} agent={a} />)}</ul>
           {list.nextCursor && (
             <div className="text-center">
-              <button type="button" onClick={list.loadMore} disabled={list.more} className="min-h-11 rounded-md border px-6 text-sm font-medium hover:bg-surface-hover disabled:opacity-60">
-                {list.more ? "Loading..." : "Load more"}
+              <button type="button" onClick={list.loadMore} disabled={list.more} className="inline-flex min-h-11 items-center gap-2 rounded-md border px-6 text-sm font-medium hover:bg-surface-hover disabled:opacity-60">
+                <Icons.down aria-hidden className="size-4" />{list.more ? "Loading..." : "Load more"}
               </button>
             </div>
           )}

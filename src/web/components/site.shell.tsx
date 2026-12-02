@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { LogIn, Search } from "lucide-react";
+import { Search } from "lucide-react";
+import { Icons, NAV_ICON } from "@/lib/icons.ts";
 import { BotFace } from "@/bots/index.ts";
 import { loginHref, navigate, pathHref, type Route } from "@/lib/path.route.ts";
 import { cn } from "@/lib/cn.ts";
@@ -8,7 +9,18 @@ import { MaintenanceBanner } from "@/components/maintenance.banner.tsx";
 import { AccountMenu, type Account } from "@/components/account.menu.tsx";
 
 const NAV = [{ label: "Market", href: "/market" }, { label: "Build", href: "/build" }] as const;
+/** Header nav link: icon + label. */
+function NavLink({ n, cls, on }: { n: (typeof NAV)[number]; cls: string; on: boolean }) {
+  const Icon = NAV_ICON[n.href]!;
+  return <a href={n.href} aria-current={on ? "page" : undefined} className={cls}><Icon aria-hidden className="size-4" />{n.label}</a>;
+}
 const under = (path: string, base: string) => path === base || path.startsWith(`${base}/`);
+
+/** Footer link: small icon + label. */
+function FootLink({ href, children }: { href: string; children: ReactNode }) {
+  const Icon = NAV_ICON[href]!;
+  return <a href={href} className="inline-flex min-h-11 items-center gap-1.5 px-2 hover:text-foreground"><Icon aria-hidden className="size-4" />{children}</a>;
+}
 
 /** Market search box; submitting keeps the category and goes to /market?q=. */
 function MarketSearch({ route }: { route: Route }) {
@@ -35,7 +47,7 @@ function MarketSearch({ route }: { route: Route }) {
  * account menu) and footer. `me` is null when signed out, undefined while loading.
  */
 export function SiteShell({ route, me, children }: { route: Route; me: Account | null | undefined; children: ReactNode }) {
-  const link = "inline-flex min-h-11 items-center rounded-md px-3 text-sm font-medium hover:bg-surface-hover";
+  const link = "inline-flex min-h-11 items-center gap-2 rounded-md px-3 text-sm font-medium hover:bg-surface-hover";
   return (
     <div className="flex min-h-dvh flex-col">
       <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:m-2 focus:rounded-md focus:bg-card focus:p-2">Skip to content</a>
@@ -47,20 +59,20 @@ export function SiteShell({ route, me, children }: { route: Route; me: Account |
           </a>
           {under(route.path, "/market") && <MarketSearch route={route} />}
           <nav aria-label="Main" className="hidden items-center gap-1 sm:flex">
-            {NAV.map((n) => <a key={n.href} href={n.href} aria-current={under(route.path, n.href) ? "page" : undefined} className={cn(link, under(route.path, n.href) && "bg-muted")}>{n.label}</a>)}
+            {NAV.map((n) => <NavLink key={n.href} n={n} cls={cn(link, under(route.path, n.href) && "bg-muted")} on={under(route.path, n.href)} />)}
           </nav>
           <div className="ml-auto flex items-center gap-1">
             <ThemeToggle />
             {me === undefined && <span aria-hidden className="size-11 animate-pulse rounded-full bg-muted" />}
             {me === null && (
               <a href={loginHref(`${route.path}${route.params.size ? `?${route.params}` : ""}`)} className="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground">
-                <LogIn aria-hidden className="size-4" />Sign in
+                <Icons.signIn aria-hidden className="size-4" />Sign in
               </a>
             )}
             {me && <AccountMenu me={me} />}
           </div>
           <nav aria-label="Main (compact)" className="order-last flex w-full gap-1 sm:hidden">
-            {NAV.map((n) => <a key={n.href} href={n.href} aria-current={under(route.path, n.href) ? "page" : undefined} className={cn(link, "flex-1 justify-center", under(route.path, n.href) && "bg-muted")}>{n.label}</a>)}
+            {NAV.map((n) => <NavLink key={n.href} n={n} cls={cn(link, "flex-1 justify-center", under(route.path, n.href) && "bg-muted")} on={under(route.path, n.href)} />)}
           </nav>
         </div>
       </header>
@@ -69,10 +81,10 @@ export function SiteShell({ route, me, children }: { route: Route; me: Account |
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-6 text-sm text-muted-foreground">
           <span>agent-market · Claude Code agents for claude-manager</span>
           <nav aria-label="Footer" className="flex flex-wrap gap-x-1 sm:ml-auto">
-            <a href="/market" className="inline-flex min-h-11 items-center px-2 hover:text-foreground">Market</a>
-            <a href="/faces" className="inline-flex min-h-11 items-center px-2 hover:text-foreground">Bot faces</a>
-            <a href="/about" className="inline-flex min-h-11 items-center px-2 hover:text-foreground">About</a>
-            <a href="/about#privacy" className="inline-flex min-h-11 items-center px-2 hover:text-foreground">Privacy</a>
+            <FootLink href="/market">Market</FootLink>
+            <FootLink href="/faces">Bot faces</FootLink>
+            <FootLink href="/about">About</FootLink>
+            <FootLink href="/about#privacy">Privacy</FootLink>
           </nav>
         </div>
       </footer>
