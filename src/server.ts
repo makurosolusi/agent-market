@@ -11,11 +11,10 @@ import { startPruneJob } from "./jobs/downloads.prune.ts";
 import { withFirstGithubAdmin } from "./settings/local.admin.ts";
 import { handleSetup } from "./settings/setup.api.ts";
 import { effectiveEnv, isSetUp } from "./settings/settings.store.ts";
-import { loadOrCreateSigner } from "./signing/key.store.ts";
+import { DEFAULT_KEY_FILE, loadOrCreateSigner } from "./signing/key.store.ts";
 
 // Every setting has a default or lives in the settings table (first-run wizard at /setup); env vars only override.
 const DEFAULT_DB_PATH = "data/market.db";
-const SIGNING_KEY_FILE = "signing-key.json";
 const DEFAULT_PORT = 3000;
 const DEFAULT_MIN_CLIENT_VERSION = "3.0.0";
 const AUTH_BURST = 30;
@@ -31,7 +30,7 @@ mkdirSync(dataDir, { recursive: true, mode: 0o700 });
 const db = openDb(dbPath);
 chmodSync(dbPath, 0o600); // also for a DB created before the umask existed
 const store = withFirstGithubAdmin(sqliteAuthStore(db), db);
-const signer = await loadOrCreateSigner(env, join(dataDir, SIGNING_KEY_FILE));
+const signer = await loadOrCreateSigner(env, join(dataDir, DEFAULT_KEY_FILE));
 startPruneJob(db);
 
 // ponytail: the IP-hash salt rotates by UTC day in memory; a restart also rotates it. Move to the jobs loop when it exists.

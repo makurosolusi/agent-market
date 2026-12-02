@@ -2,13 +2,14 @@
  * Imports agent packages (`<dir>/<author>/<slug>/{agent.md,market.json}`), signs them and either
  * - inserts them into the market database (default; `--db <path>`, else MARKET_DB_PATH, else data/market.db), or
  * - writes signed manifest files with `--out <dir>` (<out>/<author>/<slug>/<version>.manifest.json).
- * Usage: bun scripts/seed.ts <packages dir> [--db <path> | --out <dir>]   (key from MARKET_SIGNING_KEY_FILE)
+ * Usage: bun scripts/seed.ts <packages dir> [--db <path> | --out <dir>]
+ * Key: MARKET_SIGNING_KEY_FILE / _JSON when set, else the server's key next to the database (<db dir>/signing-key.json, created if missing).
  */
 import { mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { openDb } from "../src/db/index.ts";
 import { seedTree } from "../src/signing/db.seed.ts";
-import { loadSigner } from "../src/signing/key.store.ts";
+import { DEFAULT_KEY_FILE, loadOrCreateSigner } from "../src/signing/key.store.ts";
 import { importTree } from "../src/signing/package.import.ts";
 
 const DEFAULT_DB_PATH = "data/market.db"; // same default as src/server.ts
@@ -18,7 +19,8 @@ if (!dir) { console.error("usage: bun scripts/seed.ts <packages dir> [--db <path
 
 try {
   const out = flag("--out");
-  const signer = await loadSigner();
+  const dbPath = flag("--db") ?? Bun.env.MARKET_DB_PATH ?? DEFAULT_DB_PATH;
+  const signer = await loadOrCreateSigner(Bun.env, join(dirname(dbPath), DEFAULT_KEY_FILE));
   if (out) {
     const n = await importTree(dir, signer, async (a) => {
       const target = join(out, a.manifest.id);
@@ -27,7 +29,6 @@ try {
     });
     console.log(`signed ${n} manifests into ${out}`);
   } else {
-    const dbPath = flag("--db") ?? Bun.env.MARKET_DB_PATH ?? DEFAULT_DB_PATH;
     mkdirSync(dirname(dbPath), { recursive: true });
     const db = openDb(dbPath);
     console.log(`seeded ${await seedTree(db, dir, signer)} agents into ${dbPath}`);

@@ -10,6 +10,9 @@ import {
 } from "../contract/contract.signature.ts";
 import { SIGNING_ALG, type SignedManifest, type SigningKey, type VersionManifest } from "../contract/contract.types.ts";
 
+/** File name of the key the server generates next to its database when no key env var is set. */
+export const DEFAULT_KEY_FILE = "signing-key.json";
+
 /** Env var holding the path of the key file. */
 export const KEY_FILE_ENV = "MARKET_SIGNING_KEY_FILE";
 /** Env var holding the key file's JSON itself (for secret managers); used when no file path is set. */
