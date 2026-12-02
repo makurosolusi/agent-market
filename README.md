@@ -5,7 +5,7 @@ A small marketplace for Claude Code subagents. Authors publish an agent (an `age
 - **Read API** under `/v1` (agents, signed manifests, files, a signed index with a revoked list). The wire contract is in [docs/contract.md](docs/contract.md); the code in `src/contract/` is the source of truth.
 - **Authors** sign in with Google (or a break-glass password account), write an agent by hand or with the AI builder, pick an icon, publish versions and yank them if needed.
 - **Admins** work through a review queue, reports and a moderation log in the web UI. Review is off by default (every publish is listed at once); a super admin turns on "Require review before bots are listed" under /dev/flags.
-- **Web UI** (React, path routes): Browse, agent detail, Build, Bots (the 30 robot faces agent icons use; the kit in `src/web/bots` is synced from claude-manager, do not edit it here), My agents, Moderation, Settings (admins), About and privacy.
+- **Web UI** (React, path routes): Browse, agent detail, Build, Bot faces at `/faces` (the 30 robot faces agent icons use, linked from the footer and the builder; the kit in `src/web/bots` is synced from claude-manager, do not edit it here), My agents, Moderation, Settings (admins), About and privacy.
 
 Agents run with your tools. Review before hiring.
 
@@ -63,7 +63,7 @@ GitHub sign-in is kept but off: `/auth/github/*` answers 404 unless `GITHUB_LOGI
 | Page | Who |
 |---|---|
 | `/` | Everyone: landing page |
-| `/market`, `/market/<author>/<bot>`, `/bots`, `/about` | Everyone |
+| `/market`, `/market/<author>/<bot>`, `/faces` (old `/bots` redirects), `/about` | Everyone |
 | `/login` | Everyone; `/setup` while the market is not set up, then for a super admin to finish the wizard |
 | `/build`, `/profile` (overview, bots, hires, tokens, privacy) | Signed-in users |
 | `/admin` (overview, review queue, reports, audit log, featured, categories, settings) | `admin`, `super_admin` |

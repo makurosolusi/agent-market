@@ -4,7 +4,7 @@ import type { AuthConfig } from "../auth/auth.config.ts";
 import { csrfBlocked, requireAuth } from "../auth/auth.guard.ts";
 import type { AuthStore } from "../auth/auth.store.ts";
 import { isAdmin } from "../auth/roles.ts";
-import { toDetail, toVersionEntry } from "../api/agents.map.ts";
+import { iconOf, toDetail, toVersionEntry } from "../api/agents.map.ts";
 import { isHandle, isSlug } from "../api/api.params.ts";
 import { getAgent, listVersions } from "../db/index.ts";
 import { fail } from "./publish.http.ts";
@@ -13,7 +13,7 @@ const MAX_AGENTS = 50;
 
 export interface MyAgentsDeps { db: Database; cfg: AuthConfig; store: AuthStore; now: () => number }
 
-interface AgentRow { id: number; slug: string; title: string; status: string; latestVersion: string | null; archivedAt: string | null; downloads: number; updatedAt: string }
+interface AgentRow { id: number; slug: string; title: string; status: string; latestVersion: string | null; archivedAt: string | null; downloads: number; updatedAt: string; iconKind: "curated" | "png"; iconRef: string; ratingAvg: number; ratingCount: number }
 interface VersionRow { agentId: number; version: string; createdAt: string; yankedAt: string | null; yankReason: string | null; review: string | null }
 
 /**
@@ -48,7 +48,7 @@ export function handleMyAgents(req: Request, d: MyAgentsDeps): Response | null {
   const p = requireAuth(req, d.store, d.now());
   if (p instanceof Response) return p;
   const agents = d.db.query(
-    `SELECT id, slug, title, status, latest_version AS latestVersion, (SELECT archived_at FROM agent_lifecycle l WHERE l.agent_id = agents.id) AS archivedAt, downloads_total AS downloads, updated_at AS updatedAt FROM agents WHERE author_id = ? AND status != 'removed' ORDER BY updated_at DESC, id DESC LIMIT ?`,
+    `SELECT id, slug, title, status, latest_version AS latestVersion, (SELECT archived_at FROM agent_lifecycle l WHERE l.agent_id = agents.id) AS archivedAt, downloads_total AS downloads, updated_at AS updatedAt, icon_kind AS iconKind, icon_ref AS iconRef, rating_avg AS ratingAvg, rating_count AS ratingCount FROM agents WHERE author_id = ? AND status != 'removed' ORDER BY updated_at DESC, id DESC LIMIT ?`,
   ).all(p.user.id, MAX_AGENTS) as AgentRow[];
   // One query for all versions; `review` is the queue state ("pending" = hidden until a moderator approves).
   const versions = agents.length ? d.db.query(
@@ -56,9 +56,15 @@ export function handleMyAgents(req: Request, d: MyAgentsDeps): Response | null {
      FROM agent_versions v LEFT JOIN review_queue q ON q.version_id = v.id
      WHERE v.agent_id IN (${agents.map(() => "?").join(",")}) ORDER BY v.id DESC`,
   ).all(...agents.map((a) => a.id)) as VersionRow[] : [];
+  // ponytail: hires has no agent_id index, so this scans it once per request; add hires(agent_id) when the table grows large.
+  const hireRows = agents.length ? d.db.query(
+    `SELECT agent_id AS agentId, count(*) AS n FROM hires WHERE agent_id IN (${agents.map(() => "?").join(",")}) GROUP BY agent_id`,
+  ).all(...agents.map((a) => a.id)) as { agentId: number; n: number }[] : [];
+  const hires = new Map(hireRows.map((h) => [h.agentId, h.n]));
   return Response.json({
     items: agents.map((a) => ({
       id: `${p.user.handle}/${a.slug}`, title: a.title, status: a.status, latestVersion: a.latestVersion, archivedAt: a.archivedAt, downloads: a.downloads, updatedAt: a.updatedAt,
+      icon: iconOf(a), rating: { average: a.ratingCount ? a.ratingAvg : null, count: a.ratingCount }, hires: hires.get(a.id) ?? 0,
       versions: versions.filter((v) => v.agentId === a.id).map((v) => ({ version: v.version, createdAt: v.createdAt, yanked: v.yankedAt ? { at: v.yankedAt, reason: v.yankReason ?? "" } : null, review: v.review })),
     })),
   });

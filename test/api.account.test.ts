@@ -101,6 +101,7 @@ test("GET /v1/me carries the private email and handleLocked; PATCH handle works 
   const u = m.store.upsertGoogleUser({ sub: "g-handle", email: "Handy@example.com", displayName: "Handy" });
   const h = signIn(u.id, "sid-handle");
   expect(await (await m.get("/v1/me", { headers: h })).json()).toMatchObject({ email: "handy@example.com", handleLocked: false, role: "user" });
+  expect((await (await m.get("/v1/me", { headers: h })).json()).createdAt).toMatch(/^\d{4}-\d\d-\d\dT/);
   const ok = await m.get("/v1/me", json(h, { handle: "handy-two" }));
   expect(ok.status).toBe(200);
   expect(await ok.json()).toMatchObject({ handle: "handy-two" });
@@ -134,6 +135,7 @@ test("GET /v1/me/hires is paginated, newest first, own hires only, and needs a s
   const p1 = await (await call("?limit=2")).json();
   expect(p1.items).toHaveLength(2);
   expect(p1.nextCursor).toBeString();
+  expect(p1.total).toBe(3);
   const p2 = await (await call(`?limit=2&cursor=${p1.nextCursor}`)).json();
   expect(p2.items).toHaveLength(1);
   expect(p2.nextCursor).toBeNull();

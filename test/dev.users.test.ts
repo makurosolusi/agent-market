@@ -159,5 +159,5 @@ describe("system, flags, maintenance, logs", () => {
 test("/v1/me/hires is wired into the router", async () => {
   const r = await send("joe", "GET", "/v1/me/hires");
   expect(r.status).toBe(200);
-  expect(await r.json()).toEqual({ items: [], nextCursor: null });
+  expect(await r.json()).toEqual({ items: [], nextCursor: null, total: 0 });
 });

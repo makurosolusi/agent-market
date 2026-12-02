@@ -4,7 +4,7 @@ import { parseAgentDetail } from "../src/contract/contract.validate.ts";
 import { AgentDetailView } from "../src/web/components/agent.detail.view.tsx";
 import { CommentList, ReviewList } from "../src/web/components/feedback.list.tsx";
 import { LogPanel, QueuePanel, ReportsPanel } from "../src/web/components/mod.panels.tsx";
-import { MyAgentsView } from "../src/web/components/my.agents.view.tsx";
+import { VersionsPanel } from "../src/web/pages/profile/bot.versions.panel.tsx";
 import { ReportButton } from "../src/web/components/report.button.tsx";
 import { AboutPage } from "../src/web/pages/about.page.tsx";
 import { fileReport, getMe, listReports, resolveReport } from "../src/web/lib/account.client.ts";
@@ -63,16 +63,17 @@ describe("My agents", () => {
       { version: "0.9.0", createdAt: "2026-06-30T00:00:00Z", yanked: null, review: "pending" as const },
     ],
   }];
-  test("live versions get a Yank button; yanked and queued ones do not", () => {
-    const html = renderToStaticMarkup(<MyAgentsView agents={agents} onYank={noop} />);
+  test("the versions panel: live versions get a Yank button; yanked and queued ones do not; Yank is explained", () => {
+    const html = renderToStaticMarkup(<VersionsPanel bot={agents[0]!} onClose={noop} onYank={noop} />);
     expect(html).toContain("Yank v1.1.0");
     expect(html).not.toContain("Yank v1.0.0");
     expect(html).not.toContain("Yank v0.9.0");
     expect(html).toContain("Yanked 2026-07-02: bug");
     expect(html).toContain("Waiting for review");
+    expect(html).toContain("What does Yank do?");
   });
-  test("no agents: points to the builder", () => {
-    expect(renderToStaticMarkup(<MyAgentsView agents={[]} onYank={noop} />)).toContain('href="/build"');
+  test("closed panel renders no versions", () => {
+    expect(renderToStaticMarkup(<VersionsPanel bot={null} onClose={noop} onYank={noop} />)).not.toContain("Yank");
   });
 });
 

@@ -1,36 +1,52 @@
 import { useState } from "react";
-import type { Me } from "@/lib/account.client.ts";
-import type { Async } from "@/lib/use.async.ts";
+import { listMyAgents, type Me } from "@/lib/account.client.ts";
+import { useAsync, type Async } from "@/lib/use.async.ts";
 import { cn } from "@/lib/cn.ts";
 import { StatusPage } from "@/components/state.views.tsx";
 import { BotsTab } from "./bots.tab.tsx";
 import { HiresTab } from "./hires.tab.tsx";
 import { OverviewTab } from "./overview.tab.tsx";
 import { PrivacyTab } from "./privacy.tab.tsx";
+import { ProfileHeader } from "./profile.header.tsx";
 import { TokensTab } from "./tokens.tab.tsx";
+import { listMyHires } from "./profile.client.ts";
 
 /** Tab paths of /profile (path-based so each tab can be linked and reloaded). */
 export const PROFILE_TABS = [["/profile", "Overview"], ["/profile/bots", "My bots"], ["/profile/hires", "Hires"], ["/profile/tokens", "API tokens"], ["/profile/privacy", "Privacy & security"]] as const;
 
-/** /profile: tabs for the signed-in account. Rendered inside RequireRole, so `me` is ready and non-null. */
+/** Count badge for a tab, once known. */
+const countOf = (path: string, bots: Async<{ length: number }>, hires: Async<number>): number | null =>
+  path === "/profile/bots" && bots.state === "ready" ? bots.data.length : path === "/profile/hires" && hires.state === "ready" ? hires.data : null;
+
+/** /profile: account header with stats, then tabs (with counts) for the signed-in account. Rendered inside RequireRole, so `me` is ready and non-null. */
 export function ProfilePage({ me, path }: { me: Async<Me | null>; path: string }) {
   const [edited, setEdited] = useState<Me | null>(null);
+  const [n, setN] = useState(0);
+  const bots = useAsync(async () => (await listMyAgents())!.items, "mine", n);
+  const hires = useAsync(async () => (await listMyHires())?.total ?? 0, "hires-total");
   const account = edited ?? (me.state === "ready" ? me.data : null);
   if (!account) return null;
   const tab = PROFILE_TABS.find(([p]) => p === path);
   if (!tab) return <StatusPage code={404} title="Page not found" hint={`Nothing lives at ${path}.`} />;
   return (
-    <div className="space-y-4">
-      <h1 className="text-2xl font-semibold">Your profile</h1>
+    <div className="space-y-6">
+      <ProfileHeader me={account} bots={bots} />
       <nav aria-label="Profile sections" className="-mx-4 overflow-x-auto px-4">
         <ul className="flex gap-1 border-b">
-          {PROFILE_TABS.map(([p, label]) => (
-            <li key={p}><a href={p} aria-current={p === path ? "page" : undefined} className={cn("inline-flex min-h-11 items-center border-b-2 border-transparent px-3 text-sm font-medium whitespace-nowrap hover:bg-surface-hover", p === path && "border-primary")}>{label}</a></li>
-          ))}
+          {PROFILE_TABS.map(([p, label]) => {
+            const count = countOf(p, bots, hires);
+            return (
+              <li key={p}>
+                <a href={p} aria-current={p === path ? "page" : undefined} className={cn("-mb-px inline-flex min-h-11 items-center gap-2 border-b-2 border-transparent px-3 text-sm font-medium whitespace-nowrap text-muted-foreground hover:text-foreground", p === path && "border-primary text-foreground")}>
+                  {label}{count !== null && <span className="rounded-full bg-muted px-2 text-xs tabular-nums">{count}</span>}
+                </a>
+              </li>
+            );
+          })}
         </ul>
       </nav>
       {path === "/profile" && <OverviewTab me={account} onChange={setEdited} />}
-      {path === "/profile/bots" && <BotsTab />}
+      {path === "/profile/bots" && <BotsTab bots={bots} reload={() => setN((x) => x + 1)} />}
       {path === "/profile/hires" && <HiresTab />}
       {path === "/profile/tokens" && <TokensTab />}
       {path === "/profile/privacy" && <PrivacyTab me={account} onChange={setEdited} />}

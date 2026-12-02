@@ -1,16 +1,18 @@
+import type { AgentIcon } from "../../contract/contract.types.ts";
 import { MarketError } from "./market.client.ts";
 
 /** `/v1/me`; the optional fields come from the accounts API (email is private, never shown to others). */
 export interface Me {
   id: number; handle: string; displayName: string; role: "user" | "admin" | "super_admin";
-  email?: string | null; avatarUrl?: string | null; showHiresPublic?: boolean; handleLocked?: boolean;
+  email?: string | null; avatarUrl?: string | null; showHiresPublic?: boolean; handleLocked?: boolean; createdAt?: string | null;
 }
 export interface QueueItem { id: number; agent: string | null; version: string | null; reason: string; createdAt: string; scan: { verdict?: string; findings?: { rule: string; line: number; message: string }[] } | null }
 export interface ReportItem { id: number; target: string | null; targetKind: string; reason: string; note: string; createdAt: string }
 export interface LogItem { id: number; actorId: number | null; action: string; targetKind: string; targetId: number; reason: string | null; createdAt: string }
 export interface Cursor<T> { items: T[]; nextCursor: string | null }
 export interface MyVersion { version: string; createdAt: string; yanked: { at: string; reason: string } | null; review: "pending" | "approved" | "rejected" | null }
-export interface MyAgent { id: string; title: string; status: string; latestVersion: string | null; archivedAt?: string | null; downloads?: number; updatedAt?: string; versions: MyVersion[] }
+export interface MyAgent { id: string; title: string; status: string; latestVersion: string | null; archivedAt?: string | null; downloads?: number; updatedAt?: string;
+  icon?: AgentIcon; rating?: { average: number | null; count: number }; hires?: number; versions: MyVersion[] }
 
 export const REPORT_REASONS = [
   ["malicious", "Malicious"], ["prompt-injection", "Prompt injection"], ["impersonation", "Impersonation"],

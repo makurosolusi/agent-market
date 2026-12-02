@@ -8,7 +8,7 @@ import { clearCookie, SESSION_COOKIE } from "../auth/session.cookie.ts";
 
 const NAME_MAX = 80;
 const publicUser = (u: AuthUser) => ({
-  id: u.id, handle: u.handle, displayName: u.displayName, avatarUrl: u.avatarUrl, email: u.email, role: u.role, showHiresPublic: u.showHiresPublic, handleLocked: u.handleLocked,
+  id: u.id, handle: u.handle, displayName: u.displayName, avatarUrl: u.avatarUrl, email: u.email, role: u.role, showHiresPublic: u.showHiresPublic, handleLocked: u.handleLocked, createdAt: u.createdAt ?? null,
 });
 const readJson = async (req: Request): Promise<Record<string, unknown> | null> => {
   const b = await req.json().catch(() => null);
@@ -120,5 +120,6 @@ export function handleMyHires(req: Request, d: MyHiresDeps): Response | null {
      ORDER BY h.last_at DESC, h.agent_id DESC LIMIT ?`,
   ).all(p.user.id, c ? String(c[0]) : "\uffff", c ? String(c[0]) : "\uffff", c ? Number(c[1]) : Number.MAX_SAFE_INTEGER, limit + 1) as (MyHire & { agentId: number })[];
   const page = toPage(rows, limit, (h) => [h.lastAt, h.agentId]);
-  return Response.json({ items: page.items.map(({ agentId: _a, ...h }) => h), nextCursor: page.nextCursor });
+  const total = (d.db.query("SELECT count(*) AS n FROM hires h JOIN agents a ON a.id = h.agent_id WHERE h.user_id = ? AND a.status != 'removed'").get(p.user.id) as { n: number }).n;
+  return Response.json({ items: page.items.map(({ agentId: _a, ...h }) => h), nextCursor: page.nextCursor, total });
 }

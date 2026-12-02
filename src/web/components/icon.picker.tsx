@@ -12,7 +12,7 @@ export function IconPicker({ value, onChange }: { value: Icon; onChange: (i: Ico
         name="icon"
         value={value.kind === "bot" ? { id: value.name, color: value.color } : null}
         onChange={(v) => onChange({ kind: "bot", name: v.id, color: v.color })}
-        legend={<>Icon <a href="/bots" className="ml-2 text-sm font-normal underline">Browse all bots</a></>}
+        legend={<>Icon <a href="/faces" className="ml-2 text-sm font-normal underline">See all faces</a></>}
       />
       <label className="block text-sm">
         Or upload a PNG (square, 64-256 px, up to 100 KB)

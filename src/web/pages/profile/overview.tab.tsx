@@ -1,6 +1,5 @@
 import { useState, type FormEvent } from "react";
 import type { Me } from "@/lib/account.client.ts";
-import { UserAvatar } from "@/components/account.menu.tsx";
 import { patchMe } from "./profile.client.ts";
 
 const INPUT = "mt-1 block min-h-11 w-full rounded-md border border-input bg-background px-3";
@@ -31,19 +30,13 @@ function EditField({ label, value, max, disabled, hint, onSave }: { label: strin
   );
 }
 
-/** Avatar, display name, handle (frozen after the first published version) and the private email. */
+/** Edit profile: display name, handle (frozen after the first published version) and the private email. */
 export function OverviewTab({ me, onChange }: { me: Me; onChange: (m: Me) => void }) {
   const save = async (patch: Parameters<typeof patchMe>[0]): Promise<void> => { onChange((await patchMe(patch))!); };
   return (
-    <div className="space-y-6">
-      <div className="flex items-center gap-4">
-        <UserAvatar me={me} size={72} />
-        <div className="min-w-0">
-          <p className="text-lg font-semibold break-words">{me.displayName}</p>
-          <p className="text-sm text-muted-foreground break-all">@{me.handle}</p>
-        </div>
-      </div>
-      <div className="max-w-md space-y-6">
+    <section id="edit-profile" aria-labelledby="edit-profile-h" className="max-w-md scroll-mt-20 space-y-6">
+      <h2 id="edit-profile-h" className="text-lg font-semibold">Edit profile</h2>
+      <div className="space-y-6">
         <EditField label="Display name" value={me.displayName} max={80} hint="Shown next to your reviews and comments." onSave={(v) => save({ displayName: v })} />
         <EditField label="Handle" value={me.handle} max={39} disabled={me.handleLocked}
           hint={me.handleLocked ? "Your handle is part of your published bot ids, so it can no longer change." : "Letters, digits and hyphens. You can change it until you publish your first version."}
@@ -54,6 +47,6 @@ export function OverviewTab({ me, onChange }: { me: Me; onChange: (m: Me) => voi
           <p className="mt-1 text-xs text-muted-foreground">Private: only you and the market's admins can see it.</p>
         </div>
       </div>
-    </div>
+    </section>
   );
 }

@@ -148,7 +148,7 @@ describe("editor sections", () => {
 
   test("identity: name, slug, bot face picker, category, tags, license", () => {
     const h = section(IdentitySection);
-    for (const s of ["Name", "Slug", "Category", "Tags", "License", 'value="pr-reviewer"', "Browse all bots"]) expect(h).toContain(s);
+    for (const s of ["Name", "Slug", "Category", "Tags", "License", 'value="pr-reviewer"', "See all faces"]) expect(h).toContain(s);
   });
 
   test("job: does / when / not-for with helpers, counter and the description as published", () => {

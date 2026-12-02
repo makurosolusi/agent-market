@@ -9,7 +9,8 @@ import { BOT_COLORS, BOT_IDS, BotGrid } from "../src/web/bots/index.ts";
 import { AgentIcon } from "../src/web/components/agent.icon.tsx";
 import { IconPicker } from "../src/web/components/icon.picker.tsx";
 import { SiteShell } from "../src/web/components/site.shell.tsx";
-import { BotsPage } from "../src/web/pages/bots.page.tsx";
+import { FacesPage } from "../src/web/pages/faces.page.tsx";
+import { movedPath } from "../src/web/lib/path.route.ts";
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 
@@ -53,20 +54,34 @@ describe("web", () => {
     expect(html(<AgentIcon icon={{ kind: "png", sha256: "a".repeat(64) }} title="Png" />)).toContain("/assets/icons/");
   });
 
-  test("the builder icon picker offers the 30 bots, 12 colours, PNG upload and a link to the gallery", () => {
+  test("the builder icon picker offers the 30 bots, 12 colours, PNG upload and a See all faces link", () => {
     const out = html(<IconPicker value={{ kind: "bot", name: "coder", color: "green" }} onChange={() => {}} />);
     expect(out.match(/name="icon-bot"/g)).toHaveLength(30);
     expect(out.match(/name="icon-color"/g)).toHaveLength(12);
     expect(out).toContain('type="file"');
-    expect(out).toContain('href="/bots"');
+    expect(out).toContain('href="/faces"');
+    expect(out).toContain("See all faces");
   });
 
-  test("Bots page renders all 30; a colour switch paints every face; the header links to it", () => {
-    const page = html(<BotsPage />);
-    expect(page).toContain(">Bots</h1>");
+  test("Bot faces page renders all 30; a colour switch paints every face; only the footer links to it", () => {
+    const page = html(<FacesPage />);
+    expect(page).toContain(">Bot faces</h1>");
     expect(page.match(/data-bot="/g)).toHaveLength(30);
     const pink = html(<BotGrid color="pink" size={40} theme="light" onPick={() => {}} />);
     expect(pink.match(/<rect x="10" y="16" width="44" height="38" rx="\d+" fill="var\(--bot-pink\)"/g)).toHaveLength(30);
-    expect(html(<SiteShell route={{ path: "/", params: new URLSearchParams() }} me={null}>x</SiteShell>)).toContain('href="/bots"');
+    const shell = html(<SiteShell route={{ path: "/", params: new URLSearchParams() }} me={null}>x</SiteShell>);
+    const header = shell.slice(shell.indexOf("<header"), shell.indexOf("</header>"));
+    const footer = shell.slice(shell.indexOf("<footer"));
+    expect(header).not.toContain("/bots");
+    expect(header).not.toContain("/faces");
+    expect([...header.matchAll(/aria-label="Main"[^>]*>(.*?)<\/nav>/g)].map((m) => [...m[1]!.matchAll(/>([^<]+)<\/a>/g)].map((x) => x[1]))).toEqual([["Market", "Build"]]);
+    expect(footer).toContain('href="/faces"');
+    expect(footer).toContain(">Bot faces<");
+  });
+
+  test("/bots moved to /faces; other paths did not move", () => {
+    expect(movedPath("/bots")).toBe("/faces");
+    expect(movedPath("/faces")).toBeNull();
+    expect(movedPath("/profile/bots")).toBeNull();
   });
 });

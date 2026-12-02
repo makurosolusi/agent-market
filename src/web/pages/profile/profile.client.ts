@@ -5,7 +5,7 @@ export interface ApiToken { id: number; name: string; scopes: string[]; lastUsed
 export interface NewToken extends ApiToken { token: string }
 
 export const patchMe = (patch: { displayName?: string; handle?: string; showHiresPublic?: boolean }) => sendJson<Me>("PATCH", "/v1/me", patch);
-export const listMyHires = (cursor?: string | null) => sendJson<{ items: MyHire[]; nextCursor: string | null }>("GET", `/v1/me/hires${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`);
+export const listMyHires = (cursor?: string | null) => sendJson<{ items: MyHire[]; nextCursor: string | null; total?: number }>("GET", `/v1/me/hires${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`);
 export const listTokens = async () => (await sendJson<{ tokens: ApiToken[] }>("GET", "/v1/me/tokens"))!.tokens;
 export const createToken = (name: string, scopes: string[]) => sendJson<NewToken>("POST", "/v1/me/tokens", { name, scopes });
 export const revokeToken = (id: number) => sendJson("DELETE", `/v1/me/tokens/${id}`);
