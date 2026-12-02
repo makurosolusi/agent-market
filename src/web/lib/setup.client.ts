@@ -7,6 +7,7 @@ export interface SetupStatus {
   setUp: boolean;
   canSetUp: boolean;
   siteName: string | null;
+  googleSignIn: boolean;
   githubSignIn: boolean;
   localSignIn: boolean;
   signingKey: { keyId: string; publicKey: string; fingerprint: string };

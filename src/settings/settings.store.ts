@@ -7,6 +7,7 @@ import type { Database } from "bun:sqlite";
 /** Settings the wizard and the admin page may write. */
 export const EDITABLE_KEYS = [
   "MARKET_NAME", "PUBLIC_ORIGIN", "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "GITHUB_LOGIN",
+  "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET",
   "ANTHROPIC_API_KEY", "BUILDER_BASE_URL", "BUILDER_AUTH_HEADER", "BUILDER_MODEL",
   "BUILDER_USER_DAILY_DRAFTS", "BUILDER_DAILY_USD_CAP", "BUILDER_MAX_OUTPUT_TOKENS",
   "BUILDER_PRICE_IN_PER_MTOK", "BUILDER_PRICE_OUT_PER_MTOK",
@@ -14,7 +15,7 @@ export const EDITABLE_KEYS = [
 export type SettingKey = (typeof EDITABLE_KEYS)[number];
 
 /** Never returned by any API; views only say whether they are set. */
-export const SECRET_KEYS: readonly SettingKey[] = ["GITHUB_CLIENT_SECRET", "ANTHROPIC_API_KEY"];
+export const SECRET_KEYS: readonly SettingKey[] = ["GITHUB_CLIENT_SECRET", "GOOGLE_CLIENT_SECRET", "ANTHROPIC_API_KEY"];
 
 /** Internal keys (not editable through the settings API). */
 export const SETUP_DONE = "SETUP_DONE";
@@ -22,6 +23,8 @@ export const LOCAL_ADMIN_USER_ID = "LOCAL_ADMIN_USER_ID";
 export const LOCAL_ADMIN_PASSWORD_HASH = "LOCAL_ADMIN_PASSWORD_HASH";
 /** "1" while the first GitHub sign-in should become admin (set by older wizard runs; the wizard now always creates a local admin). */
 export const ADMIN_FIRST_GITHUB = "ADMIN_FIRST_GITHUB";
+/** "<sha256 of the claim token>.<expires ms>" while the first Google sign-in may become super_admin (setup.claim.ts). */
+export const SUPER_ADMIN_CLAIM = "SUPER_ADMIN_CLAIM";
 
 type Env = Record<string, string | undefined>;
 

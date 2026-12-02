@@ -1,25 +1,30 @@
 import { expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
+import { GoogleStep } from "../src/web/components/google.step.tsx";
 import { Wizard } from "../src/web/pages/setup.page.tsx";
 import { SettingsForm } from "../src/web/pages/settings.page.tsx";
 
-const status = { setUp: false, canSetUp: true, siteName: null, githubSignIn: false, localSignIn: false, signingKey: { keyId: "k1", publicKey: "cHVi", fingerprint: "aaaa:bbbb" } };
+const status = { setUp: false, canSetUp: true, siteName: null, googleSignIn: false, githubSignIn: false, localSignIn: false, signingKey: { keyId: "k1", publicKey: "cHVi", fingerprint: "aaaa:bbbb" } };
 
-test("wizard opens on step 1 with site name, public URL and the first admin", () => {
+test("wizard opens on step 1 (site name, public URL) and lists the Google sign-in step; no GitHub", () => {
   const html = renderToStaticMarkup(<Wizard status={status} token={null} />);
   expect(html).toContain('aria-current="step"');
-  expect(html).toContain("1. Site and admin");
+  expect(html).toContain("1. Site");
+  expect(html).toContain("2. Google sign-in");
   expect(html).toContain('name="PUBLIC_ORIGIN"');
-  expect(html).toContain("Admin password");
   expect(html).toContain(">Next<");
+  expect(html).not.toContain("GitHub");
 });
 
-test("wizard has no GitHub step and the local admin is required (no skip)", () => {
-  const html = renderToStaticMarkup(<Wizard status={status} token={null} />);
-  expect(html).not.toContain("GitHub");
-  expect(html).not.toContain("Skip; the first person");
-  expect(html).toContain('name="handle"');
-  expect(html).toContain('name="password"');
+test("Google step shows the exact redirect URI with a Copy button, the console click path and the client fields", () => {
+  const html = renderToStaticMarkup(<GoogleStep origin="https://market.example.com/" v={{}} set={() => {}} />);
+  expect(html).toContain(">https://market.example.com/auth/google/callback</code>");
+  expect(html).toContain('aria-label="Copy redirect URI"');
+  expect(html).toContain("Google Auth Platform");
+  expect(html).toContain("Publish app");
+  expect(html).toContain("Web application");
+  expect(html).toMatch(/<input[^>]*name="GOOGLE_CLIENT_ID"/);
+  expect(html).toMatch(/<input[^>]*name="GOOGLE_CLIENT_SECRET"[^>]*type="password"|<input[^>]*type="password"[^>]*name="GOOGLE_CLIENT_SECRET"/);
 });
 
 test("settings form never shows saved secrets and locks env-pinned fields", () => {

@@ -1,14 +1,16 @@
 import { useState } from "react";
 import { AiFields, Field, SiteFields } from "@/components/settings.fields.tsx";
+import { GoogleStep } from "@/components/google.step.tsx";
 import { ErrorState } from "@/components/state.views.tsx";
 import { getSetupStatus, runSetup, type Settings, type SetupStatus } from "@/lib/setup.client.ts";
 import { useAsync } from "@/lib/use.async.ts";
 
-const STEPS = ["Site and admin", "Signing key", "AI builder"] as const;
+const STEPS = ["Site", "Google sign-in", "Signing key", "AI builder"] as const;
+const GOOGLE_KEYS = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"];
 const AI_KEYS = ["ANTHROPIC_API_KEY", "BUILDER_BASE_URL", "BUILDER_AUTH_HEADER", "BUILDER_MODEL", "BUILDER_USER_DAILY_DRAFTS", "BUILDER_DAILY_USD_CAP", "BUILDER_MAX_OUTPUT_TOKENS", "BUILDER_PRICE_IN_PER_MTOK", "BUILDER_PRICE_OUT_PER_MTOK"];
 const btn = "min-h-11 rounded-md px-4 text-sm font-medium disabled:opacity-50";
 
-/** First-run wizard at /setup (outside the hash router): site, admin, signing key, AI builder. GitHub sign-in is off for now. Only works before the market is set up. */
+/** First-run wizard at /setup: site, Google sign-in (or a local password admin), signing key, AI builder. Only works before the market is set up. */
 export function SetupPage() {
   const token = new URLSearchParams(location.search).get("token");
   const status = useAsync(() => getSetupStatus(token), "setup-status");
@@ -30,24 +32,38 @@ export function Wizard({ status, token }: { status: SetupStatus; token: string |
   const [step, setStep] = useState(0);
   const [v, setV] = useState<Settings>({ MARKET_NAME: "Agent Market", PUBLIC_ORIGIN: typeof location === "undefined" ? "" : location.origin, BUILDER_AUTH_HEADER: "x-api-key" });
   const [admin, setAdmin] = useState({ handle: "admin", password: "" });
+  const [useLocal, setUseLocal] = useState(false);
   const [skipAi, setSkipAi] = useState(false);
+  const [claimed, setClaimed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<Error | null>(null);
   const set = (k: string, value: string) => setV((o) => ({ ...o, [k]: value }));
 
   const finish = async () => {
-    const drop = skipAi ? AI_KEYS : [];
+    const drop = [...(skipAi ? AI_KEYS : []), ...(useLocal ? GOOGLE_KEYS : [])];
     setBusy(true);
     setErr(null);
     try {
-      await runSetup(Object.fromEntries(Object.entries(v).filter(([k]) => !drop.includes(k))), admin, token);
-      location.href = "/#/";
+      await runSetup(Object.fromEntries(Object.entries(v).filter(([k]) => !drop.includes(k))), useLocal ? admin : null, token);
+      // Google: the server set the one-time claim cookie; the first Google sign-in from this browser becomes super admin.
+      if (useLocal) location.href = "/";
+      else setClaimed(true);
     } catch (e) {
       setErr(e as Error);
     } finally {
       setBusy(false);
     }
   };
+
+  if (claimed) {
+    return (
+      <section className="mt-6 space-y-3" aria-label="Setup finished">
+        <p>Setup is saved. Sign in with Google from this browser to become the super admin of this market.</p>
+        <a href="/auth/google/login" className={`${btn} inline-flex items-center bg-primary text-primary-foreground`}>Sign in with Google to become super admin</a>
+        <p className="text-sm text-muted-foreground">Lost this page or the browser? Restart the server: while there is no super admin it prints a fresh claim link in the console.</p>
+      </section>
+    );
+  }
 
   return (
     <form className="mt-6 space-y-5" onSubmit={(e) => { e.preventDefault(); if (step < STEPS.length - 1) setStep(step + 1); else finish(); }}>
@@ -58,16 +74,24 @@ export function Wizard({ status, token }: { status: SetupStatus; token: string |
       {step === 0 && (
         <section className="space-y-4" aria-label={STEPS[0]}>
           <SiteFields v={v} set={set} />
-          <fieldset className="space-y-3 rounded-md border p-3">
-            <legend className="px-1 text-sm font-medium">First admin</legend>
-            <Field k="handle" label="Admin handle" v={admin} set={(_, h) => setAdmin({ ...admin, handle: h })} />
-            <Field k="password" label="Admin password (at least 10 characters)" type="password" v={admin} set={(_, pw) => setAdmin({ ...admin, password: pw })} />
-          </fieldset>
         </section>
       )}
 
       {step === 1 && (
-        <section className="space-y-2" aria-label={STEPS[1]}>
+        <section className="space-y-4" aria-label={STEPS[1]}>
+          <label className="inline-flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={useLocal} onChange={(e) => setUseLocal(e.target.checked)} />Use a local password instead (offline or localhost development)</label>
+          {useLocal ? (
+            <fieldset className="space-y-3 rounded-md border p-3">
+              <legend className="px-1 text-sm font-medium">First admin (super admin)</legend>
+              <Field k="handle" label="Admin handle" v={admin} set={(_, h) => setAdmin({ ...admin, handle: h })} />
+              <Field k="password" label="Admin password (at least 10 characters)" type="password" v={admin} set={(_, pw) => setAdmin({ ...admin, password: pw })} />
+            </fieldset>
+          ) : <GoogleStep origin={v.PUBLIC_ORIGIN ?? ""} v={v} set={set} />}
+        </section>
+      )}
+
+      {step === 2 && (
+        <section className="space-y-2" aria-label={STEPS[2]}>
           <p className="text-sm">A signing key was generated for this market and stored next to its database (owner-only file). Every published version is signed with it; clients pin this key.</p>
           <dl className="grid gap-1 text-sm">
             <dt className="font-medium">Key id</dt><dd className="font-mono">{status.signingKey.keyId}</dd>
@@ -77,8 +101,8 @@ export function Wizard({ status, token }: { status: SetupStatus; token: string |
         </section>
       )}
 
-      {step === 2 && (
-        <section className="space-y-3" aria-label={STEPS[2]}>
+      {step === 3 && (
+        <section className="space-y-3" aria-label={STEPS[3]}>
           <label className="inline-flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={skipAi} onChange={(e) => setSkipAi(e.target.checked)} />Skip; the AI builder stays off (the manual editor still works)</label>
           {!skipAi && <AiFields v={v} set={set} token={token} />}
         </section>
