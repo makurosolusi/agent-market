@@ -35,7 +35,7 @@ To make someone a moderator, set `role` to `moderator` (or `admin`) on their row
 
 ### Seeding and keys
 
-- `bun scripts/seed.ts <packages dir> [--out <dir>]` imports agent packages (`agent.md` + `market.json`, see `fixtures/packages/`) and writes signed manifests.
+- `bun scripts/seed.ts <packages dir> [--db <path>]` imports agent packages (`agent.md` + `market.json`, see `fixtures/packages/`), signs them and lists them in the database (default `MARKET_DB_PATH`, else `data/market.db`), so `bun start` shows a browsable local market. Needs the signing key (`MARKET_SIGNING_KEY_FILE`). Re-running skips versions already present. `--out <dir>` writes signed manifest files instead.
 - `bun scripts/keys.ts rotate --from <old key file>` rotates the signing key; the new key carries a signature from the old one so clients that pinned the old key accept it.
 - `bun run fixtures` regenerates the deterministic contract fixtures. Never edit `fixtures/` by hand.
 

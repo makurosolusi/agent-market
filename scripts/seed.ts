@@ -1,25 +1,37 @@
 /**
- * Imports agent packages and writes signed manifests to an output dir (A1 repositories plug in via ManifestSink later).
- * Usage: bun scripts/seed.ts <packages dir> [--out <dir>]   (key from MARKET_SIGNING_KEY_FILE)
- * Output: <out>/<author>/<slug>/<version>.manifest.json
+ * Imports agent packages (`<dir>/<author>/<slug>/{agent.md,market.json}`), signs them and either
+ * - inserts them into the market database (default; `--db <path>`, else MARKET_DB_PATH, else data/market.db), or
+ * - writes signed manifest files with `--out <dir>` (<out>/<author>/<slug>/<version>.manifest.json).
+ * Usage: bun scripts/seed.ts <packages dir> [--db <path> | --out <dir>]   (key from MARKET_SIGNING_KEY_FILE)
  */
 import { mkdirSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { openDb } from "../src/db/index.ts";
+import { seedTree } from "../src/signing/db.seed.ts";
 import { loadSigner } from "../src/signing/key.store.ts";
 import { importTree } from "../src/signing/package.import.ts";
 
+const DEFAULT_DB_PATH = "data/market.db"; // same default as src/server.ts
 const dir = process.argv[2];
-const oi = process.argv.indexOf("--out");
-const out = oi > 0 ? process.argv[oi + 1]! : "out/seed";
-if (!dir) { console.error("usage: bun scripts/seed.ts <packages dir> [--out <dir>]"); process.exit(1); }
+const flag = (name: string) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : undefined; };
+if (!dir) { console.error("usage: bun scripts/seed.ts <packages dir> [--db <path> | --out <dir>]"); process.exit(1); }
 
 try {
-  const n = await importTree(dir, await loadSigner(), async (a) => {
-    const target = join(out, a.manifest.id);
-    mkdirSync(target, { recursive: true });
-    await Bun.write(join(target, `${a.manifest.version}.manifest.json`), `${JSON.stringify(a.manifest, null, 2)}\n`);
-  });
-  console.log(`signed ${n} manifests into ${out}`);
+  const out = flag("--out");
+  const signer = await loadSigner();
+  if (out) {
+    const n = await importTree(dir, signer, async (a) => {
+      const target = join(out, a.manifest.id);
+      mkdirSync(target, { recursive: true });
+      await Bun.write(join(target, `${a.manifest.version}.manifest.json`), `${JSON.stringify(a.manifest, null, 2)}\n`);
+    });
+    console.log(`signed ${n} manifests into ${out}`);
+  } else {
+    const dbPath = flag("--db") ?? Bun.env.MARKET_DB_PATH ?? DEFAULT_DB_PATH;
+    mkdirSync(dirname(dbPath), { recursive: true });
+    const db = openDb(dbPath);
+    console.log(`seeded ${await seedTree(db, dir, signer)} agents into ${dbPath}`);
+  }
 } catch (e) {
   console.error((e as Error).message);
   process.exit(1);
