@@ -1,5 +1,5 @@
 import { cloneElement, useId, type ReactElement, type ReactNode } from "react";
-import { AlertTriangle, XCircle } from "lucide-react";
+import { Icons } from "@/lib/icons.ts";
 import type { Finding } from "@/lib/builder.form.ts";
 import { cn } from "@/lib/cn.ts";
 
@@ -15,7 +15,7 @@ export function FindingList({ findings, id, onPick }: { findings: Finding[]; id?
     <ul id={id} className="mt-1 space-y-1 text-sm" data-findings>
       {findings.map((f, i) => (
         <li key={i} className={cn("flex items-start gap-1.5 rounded-md px-2 py-1", f.blocking ? "bg-danger-bg text-danger" : "bg-warn-bg text-warn")}>
-          {f.blocking ? <XCircle aria-hidden className="mt-0.5 size-4 shrink-0" /> : <AlertTriangle aria-hidden className="mt-0.5 size-4 shrink-0" />}
+          {f.blocking ? <Icons.error aria-hidden className="mt-0.5 size-4 shrink-0" /> : <Icons.warning aria-hidden className="mt-0.5 size-4 shrink-0" />}
           {onPick && f.line
             ? <button type="button" className="text-left underline decoration-dotted underline-offset-2" onClick={() => onPick(f)}><span className="font-medium">{f.blocking ? "Must fix: " : "Review: "}</span>{f.message}</button>
             : <span><span className="font-medium">{f.blocking ? "Must fix: " : "Review: "}</span>{f.message}</span>}

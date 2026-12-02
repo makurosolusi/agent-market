@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { X } from "lucide-react";
+import { Icons } from "@/lib/icons.ts";
 import type { MyAgent, MyVersion } from "@/lib/account.client.ts";
 import { shortDate } from "@/lib/format.ts";
 import { cn } from "@/lib/cn.ts";
@@ -35,7 +35,7 @@ export function VersionsPanel({ bot, onClose, onYank }: { bot: MyAgent | null; o
               <h2 id="versions-title" className="truncate font-semibold">{bot.title}</h2>
               <p className="truncate text-sm text-muted-foreground">Versions · {bot.id}</p>
             </div>
-            <button type="button" onClick={onClose} aria-label="Close versions" className="inline-flex size-11 items-center justify-center rounded-md hover:bg-surface-hover"><X aria-hidden className="size-5" /></button>
+            <button type="button" onClick={onClose} aria-label="Close versions" title="Close" className="inline-flex size-11 items-center justify-center rounded-md hover:bg-surface-hover"><Icons.close aria-hidden className="size-5" /></button>
           </div>
           <div className="flex-1 space-y-4 overflow-y-auto p-4">
             <div className="rounded-lg border bg-muted p-3 text-sm">

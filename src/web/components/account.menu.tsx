@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { LogOut } from "lucide-react";
+import { Icons, NAV_ICON } from "@/lib/icons.ts";
 import { sendJson, type Me } from "@/lib/account.client.ts";
 import { BOT_COLORS, BOT_IDS, BotFace } from "@/bots/index.ts";
 import { isAdmin, isSuperAdmin } from "@/components/require.role.tsx";
@@ -15,6 +15,12 @@ export function menuItems(me: Pick<Me, "role">): { label: string; href: string }
     ...(isAdmin(me) ? [{ label: "Admin", href: "/admin" }] : []),
     ...(isSuperAdmin(me) ? [{ label: "Dev", href: "/dev" }] : []),
   ];
+}
+
+/** Icon of an account-menu link. */
+function MenuIcon({ href }: { href: string }) {
+  const Icon = NAV_ICON[href];
+  return Icon ? <Icon aria-hidden className="size-4" /> : null;
 }
 
 /** The account's picture, or a bot face picked by user id when there is none. */
@@ -69,7 +75,7 @@ export function AccountMenu({ me }: { me: Account }) {
         aria-expanded={open}
         aria-label={`Account menu for ${me.displayName}`}
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex size-11 items-center justify-center rounded-full hover:bg-surface-hover"
+        title="Account menu" className="inline-flex size-11 items-center justify-center rounded-full hover:bg-surface-hover"
       >
         <UserAvatar me={me} size={32} />
       </button>
@@ -83,10 +89,10 @@ export function AccountMenu({ me }: { me: Account }) {
             </div>
           </div>
           <div className="py-1">
-            {menuItems(me).map((m) => <a key={m.href} role="menuitem" href={m.href} onClick={() => setOpen(false)} className={item}>{m.label}</a>)}
+            {menuItems(me).map((m) => <a key={m.href} role="menuitem" href={m.href} onClick={() => setOpen(false)} className={item}><MenuIcon href={m.href} />{m.label}</a>)}
           </div>
           <div className="border-t pt-1">
-            <button type="button" role="menuitem" onClick={() => { void signOut(); }} className={item}><LogOut aria-hidden className="size-4" />Sign out</button>
+            <button type="button" role="menuitem" onClick={() => { void signOut(); }} className={item}><Icons.signOut aria-hidden className="size-4" />Sign out</button>
           </div>
         </div>
       )}

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { lintAgentMd, type LintReport } from "@/lib/builder.client.ts";
 import { agentMdOf, STEP_LABEL, STEP_OF, type BotForm, type Finding, type Step } from "@/lib/builder.form.ts";
 import { ghostBtn, primaryBtn } from "@/components/builder.start.tsx";
+import { STEP_ICON, Icons } from "@/lib/icons.ts";
 import { cn } from "@/lib/cn.ts";
 
 const LINT_DELAY_MS = 400;
@@ -52,7 +53,7 @@ export function StepNav({ steps, step, findings, onGo, labels = STEP_LABEL }: { 
         {steps.map((s, k) => (
           <li key={s}><button type="button" onClick={() => onGo(s)} aria-current={s === step ? "step" : undefined}
             className={cn("inline-flex min-h-11 items-center gap-2 rounded-full border px-3 text-sm", s === step ? "border-ring bg-muted font-medium" : "hover:bg-surface-hover")}>
-            <span aria-hidden className="inline-flex size-5 items-center justify-center rounded-full bg-muted text-xs">{k + 1}</span>{labels[s]}
+            <span aria-hidden className="inline-flex size-5 items-center justify-center rounded-full bg-muted text-xs">{k + 1}</span>{(() => { const I = STEP_ICON[s]; return <I aria-hidden className="size-4" />; })()}{labels[s]}
             {findings.some((f) => f.blocking && STEP_OF[f.field] === s) && <span className="text-xs text-danger">· needs fixing</span>}
           </button></li>
         ))}
@@ -67,8 +68,8 @@ export function StepFooter({ steps, step, onGo, labels = STEP_LABEL }: { steps: 
   const next = steps[i + 1];
   return (
     <div className="flex flex-wrap justify-between gap-2 border-t pt-4">
-      {i > 0 ? <button type="button" onClick={() => onGo(steps[i - 1]!)} className={ghostBtn}>Back</button> : <span />}
-      {next && <button type="button" onClick={() => onGo(next)} className={primaryBtn}>Next: {labels[next]}</button>}
+      {i > 0 ? <button type="button" onClick={() => onGo(steps[i - 1]!)} className={ghostBtn}><Icons.back aria-hidden className="size-4" />Back</button> : <span />}
+      {next && <button type="button" onClick={() => onGo(next)} className={primaryBtn}>Next: {labels[next]}<Icons.next aria-hidden className="size-4" /></button>}
     </div>
   );
 }
