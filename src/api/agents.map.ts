@@ -54,5 +54,6 @@ export function toDetail(a: Agent, latest: StoredVersion | null, versions: Versi
     requires: requiresOf(latest),
     versions,
     versionsCursor,
+    ...(a.archivedAt ? { archivedAt: a.archivedAt } : {}),
   };
 }

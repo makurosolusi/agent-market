@@ -336,4 +336,15 @@ export const MIGRATIONS: Migration[] = [
     ('security', 'Security', 40), ('refactoring', 'Refactoring', 50), ('devops', 'DevOps', 60);
   `,
   },
+  // Bot lifecycle: archive hides a listing but keeps installs working; delete is a soft delete (status 'removed' + a revocation)
+  // that reserves the slug for 30 days. A side table, not agents columns: entries must be re-runnable and SQLite has no ADD COLUMN IF NOT EXISTS.
+  `
+  CREATE TABLE IF NOT EXISTS agent_lifecycle (
+    agent_id INTEGER PRIMARY KEY REFERENCES agents(id),
+    archived_at TEXT,
+    deleted_at TEXT,
+    -- status before the delete, so an admin restore does not turn an auto-unlisted bot back into a listed one
+    deleted_from TEXT
+  );
+  `,
 ];

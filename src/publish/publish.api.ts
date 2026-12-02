@@ -2,7 +2,7 @@
 import { csrfBlocked, requireAuth } from "../auth/auth.guard.ts";
 import { isAdmin } from "../auth/roles.ts";
 import { ContractError, httpUrl, KEBAB, license, str } from "../contract/contract.check.ts";
-import { createAgent, getAgent, updateListing, yankVersion, type ListingPatch } from "../db/index.ts";
+import { createAgent, DELETE_RETENTION_DAYS, getAgent, slugState, updateListing, yankVersion, type ListingPatch } from "../db/index.ts";
 import { BOT_REF_PREFIX, botRef, curatedRef } from "../icons/icon.curated.ts";
 import type { LintMeta } from "./agent.lint.ts";
 import { fail, failFrom, readBody, type PublishDeps } from "./publish.http.ts";
@@ -99,7 +99,9 @@ export async function handlePublish(req: Request, d: PublishDeps): Promise<Respo
       const m = metaOf({ meta: { type: body.type, price: body.price } });
       if (m.type !== undefined && m.type !== "worker") throw new ContractError("type", 'only type "worker" is accepted in v1');
       if (m.price !== undefined && m.price !== null && m.price !== 0) throw new ContractError("price", "agents are free in v1");
-      if (getAgent(d.db, p.user.handle, slug)) return fail(409, "slug_taken", `you already have an agent "${slug}"`, { field: "slug" });
+      const slugAt = slugState(d.db, p.user.id, slug, d.now());
+      if (slugAt === "taken") return fail(409, "slug_taken", `you already have an agent "${slug}"`, { field: "slug" });
+      if (slugAt === "reserved") return fail(409, "slug_reserved", `"${slug}" belongs to a bot you deleted; it is reserved for ${DELETE_RETENTION_DAYS} days (an admin can restore it)`, { field: "slug" });
       const f = listingFields(body, true);
       a = createAgent(d.db, { authorId: p.user.id, slug, ...f } as Parameters<typeof createAgent>[1]);
     } catch (e) {
@@ -128,6 +130,7 @@ export async function handlePublish(req: Request, d: PublishDeps): Promise<Respo
 
   if (version === undefined) {
     if (!own) return fail(403, "forbidden", "Only the author can publish versions");
+    if (agent.archivedAt) return fail(409, "archived", "This bot is archived; unarchive it before publishing a new version");
     if (typeof body.agentMd !== "string") return fail(400, "bad_field", "agentMd must be a string", { field: "agentMd" });
     if (typeof body.version !== "string") return fail(400, "bad_field", "version must be a string", { field: "version" });
     const changelog = typeof body.changelog === "string" ? body.changelog.slice(0, 2000) : "";

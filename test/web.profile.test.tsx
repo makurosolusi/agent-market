@@ -4,7 +4,8 @@ import type { Me } from "../src/web/lib/account.client.ts";
 import { OverviewTab } from "../src/web/pages/profile/overview.tab.tsx";
 import { PrivacyTab } from "../src/web/pages/profile/privacy.tab.tsx";
 import { PROFILE_TABS, ProfilePage } from "../src/web/pages/profile/profile.page.tsx";
-import { deleteAccount, listMyHires, patchMe } from "../src/web/pages/profile/profile.client.ts";
+import { MyAgentsView } from "../src/web/components/my.agents.view.tsx";
+import { archiveBot, deleteBot, unarchiveBot, deleteAccount, listMyHires, patchMe } from "../src/web/pages/profile/profile.client.ts";
 import { MarketError } from "../src/web/lib/market.client.ts";
 
 const noop = () => {};
@@ -72,5 +73,31 @@ describe("profile client", () => {
     const e = await deleteAccount().catch((x: unknown) => x);
     expect(e).toBeInstanceOf(MarketError);
     expect((e as MarketError).message).toContain("only super admin");
+  });
+});
+
+describe("my bots list", () => {
+  const bots = [
+    { id: "ada/live", title: "Live", status: "listed", latestVersion: "1.2.0", downloads: 7, updatedAt: "2026-07-03T00:00:00Z", versions: [] },
+    { id: "ada/old", title: "Old", status: "listed", latestVersion: "1.0.0", archivedAt: "2026-07-04T00:00:00Z", versions: [] },
+    { id: "ada/wip", title: "Wip", status: "draft", latestVersion: null, versions: [] },
+  ];
+  test("each row has a status chip, version, downloads and the right actions", () => {
+    const html = renderToStaticMarkup(<MyAgentsView agents={bots} onYank={noop} />);
+    for (const s of ["Published", "Archived", "Draft", "v1.2.0", "7 downloads", "updated 2026-07-03", `href="/build/ada/live"`, `href="/market/ada/old"`]) expect(html).toContain(s);
+    expect(html).toContain(">Archive<");
+    expect(html).toContain(">Unarchive<");
+    expect(html).toContain(">Delete<");
+    for (const f of ["All", "Draft", "In review", "Published", "Archived"]) expect(html).toContain(`>${f}</button>`);
+    expect(html).not.toContain("Type <code");
+  });
+  test("empty state offers Build a bot; archive and delete call the API with the typed slug", async () => {
+    expect(renderToStaticMarkup(<MyAgentsView agents={[]} onYank={noop} />)).toContain("Build a bot");
+    const calls = stub(new Response(null, { status: 204 }));
+    await archiveBot("ada/live");
+    await unarchiveBot("ada/live");
+    await deleteBot("ada/live", "live");
+    expect(calls.map((c) => `${c.init.method} ${c.url}`)).toEqual(["POST /v1/agents/ada/live/archive", "POST /v1/agents/ada/live/unarchive", "DELETE /v1/agents/ada/live"]);
+    expect(JSON.parse(calls[2]!.init.body as string)).toEqual({ confirm: "live" });
   });
 });
