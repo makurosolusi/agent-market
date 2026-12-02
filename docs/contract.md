@@ -44,6 +44,34 @@ Cursors are opaque strings. Errors use `ErrorResponse`: `{ "error": { "code": "s
 
 Reviews, comments, hirers, author profiles and the authenticated write API are market features not used by the client; they join this contract when a client needs them (additively).
 
+## Market API (web UI and author tooling)
+
+Not used by claude-manager; documented so other clients can build on it. Writes need a session cookie (with a matching `Origin`) or a `Bearer` API token with scope `publish` (reads of own data and social writes accept any token). Errors use `ErrorResponse`; list endpoints take `cursor` and `limit` (max 50).
+
+| Request | Notes |
+|---|---|
+| `GET /v1/agents/{a}/{s}/reviews`, `/comments`, `/hirers` | Paginated. Hirers lists only users who opted in (`show_hires_public`, off by default) |
+| `GET /v1/authors/{handle}` | Profile and that author's listed agents |
+| `PUT /v1/agents/{a}/{s}/review` `{rating 1-5, body?}` | One review per user; not on your own agent |
+| `POST /v1/agents/{a}/{s}/comments` `{body, parentId?}` · `PATCH /v1/comments/{id}` `{body}` | One reply level; plain text only |
+| `POST /v1/reports` `{kind: agent\|version\|review\|comment\|user, target, reason, note?}` | `target` is `author/slug`, `author/slug@version`, a review or comment id, or a handle. `reason`: malicious, prompt-injection, impersonation, license, spam, other. Three open reports from distinct accounts on a listed agent or version auto-unlist it |
+| `POST /v1/builder/draft` `{goal, kind: "worker", hints?}` | `{draft, findings}`. 503 `builder_disabled` without `ANTHROPIC_API_KEY`; 429 `rate_limited` (3 per minute), `draft_limit` (per user per day) or `builder_budget` (global daily USD cap) |
+| `POST /v1/icons` (PNG body or multipart field `file`) | Sanitised, stored by hash; answers `{sha256, iconKind: "png", iconRef, url}`. 64 to 256 px square, at most 100 KB |
+| `GET /assets/icons/{sha256}.png` | Public, immutable, `nosniff`, no cookies |
+| `POST /v1/agents` | Creates a listing. Optional `iconKind` + `iconRef`: `curated` with `"<lucide-id>:<color>"` (default `wrench:slate`) or `png` with the sha256 from `POST /v1/icons` |
+| `PATCH /v1/agents/{a}/{s}` | Owner only. Any of `title`, `summary`, `category`, `tags`, `license`, `homepage`, `repository`, `iconKind` + `iconRef`. 204 on success |
+| `GET /v1/me/agents` | Your own agents in every status with their versions (`yanked`, `review`: `pending`, `approved`, `rejected` or null) |
+
+Moderator and admin routes (role from `GET /v1/me`; anyone else gets 403):
+
+| Request | Notes |
+|---|---|
+| `GET /v1/admin/queue` · `POST /v1/admin/queue/{id}/approve` · `POST .../reject` `{reason}` | Review queue with scan findings |
+| `GET /v1/admin/reports` · `POST /v1/admin/reports/{id}/resolve` `{outcome: "actioned"\|"dismissed"}` | Open reports with a readable `target` |
+| `GET /v1/admin/moderation-log` | Append-only log, newest first |
+| `POST /v1/comments/{id}/hide` · `/unhide` · `POST /v1/reviews/{id}/hide` · `/unhide` | Optional `reason` |
+
+
 ## Signatures
 
 Every version has a manifest (`VersionManifest`): `id`, `version`, `sha256` (hex sha256 of the agent.md bytes), `size` (bytes, at most 256 KiB), `tools` (frontmatter order), `createdAt` (ISO 8601 UTC), `keyId`.
