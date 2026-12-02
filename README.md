@@ -18,6 +18,25 @@ bun install
 bun run start                         # http://localhost:3000, no .env needed
 ```
 
+### Single-file binary
+
+`bun build --compile` packs the server, the web UI, the Monaco editor bundle and the Bun runtime into one executable that needs no Bun, source tree or `node_modules`:
+
+```sh
+bun run build:binary       # dist/agent-market for this machine
+bun run build:binary:all   # dist/agent-market-{darwin-arm64,darwin-x64,linux-x64,linux-arm64,windows-x64.exe} + dist/SHA256SUMS
+```
+
+Copy the binary anywhere and run it; `PORT`, `HOST`, `DATA_DIR` and the other variables below work the same, and a `.env` in the working directory is loaded:
+
+```sh
+./agent-market               # http://localhost:3000, data in ./data next to where you run it
+PORT=8080 DATA_DIR=/var/lib/agent-market ./agent-market
+./agent-market --version     # also --help
+```
+
+Pushing a `v*` tag that matches `package.json`'s version runs `.github/workflows/release.yml`: tests, type-check, all five binaries and a GitHub release with `SHA256SUMS`. The Windows build is not tested.
+
 ### First-run setup wizard
 
 Until the market is set up, every page redirects to `/setup`. The wizard is Google-first:
@@ -106,6 +125,7 @@ Roles are managed in `/dev/users` by a super admin, or from the shell with `scri
 ```sh
 bun test
 bun run typecheck
+BUILD_BINARY_TEST=1 bun test test/build.binary.test.ts   # slow: compiles and runs a binary
 ```
 
 ## Layout
