@@ -2,9 +2,9 @@ import { parseAgentDetail, parseAgentList, parseError } from "../../contract/con
 import type { AgentDetail, AgentListResponse } from "../../contract/contract.types.ts";
 import type { Comment, Hirer, Page, Review } from "./market.types.ts";
 
-/** A failed market call: `status` 0 means the network failed, `code` is the API error code when there was one. */
+/** A failed market call: `status` 0 means the network failed, `code` is the API error code when there was one, `field` the input it blames. */
 export class MarketError extends Error {
-  constructor(readonly status: number, readonly code: string, message: string) {
+  constructor(readonly status: number, readonly code: string, message: string, readonly field?: string) {
     super(message);
   }
 }

@@ -179,7 +179,7 @@ describe("real-path routing", () => {
       // path, [anonymous, user, admin, super_admin]
       ["/", [true, true, true, true]],
       ["/market/acme/x", [true, true, true, true]],
-      ["/build", [false, true, true, true]],
+      ["/build", [true, true, true, true]],
       ["/profile/bots", [false, true, true, true]],
       ["/admin/settings", [false, false, true, true]],
       ["/dev/users", [false, false, false, true]],

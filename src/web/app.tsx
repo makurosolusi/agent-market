@@ -31,7 +31,9 @@ export function Page({ route, me }: { route: Route; me: Async<Me | null> }) {
     case "/bots": return <BotsPage />;
     case "/about": return <AboutPage />;
     case "/login": return <LoginPage me={me} next={route.params.get("next")} />;
-    case "/build": return <RequireRole me={me} need="user"><BuilderPage /></RequireRole>;
+    // Anyone may explore the builder; drafting with AI and publishing ask for sign-in inside the page.
+    case "/build": return me.state === "loading" ? <div role="status" aria-label="Loading" className="h-64 animate-pulse rounded-xl border bg-muted" />
+      : <BuilderPage me={me.state === "ready" ? me.data : null} />;
   }
   const who = me.state === "ready" ? me.data : null;
   if (/^\/admin(\/|$)/.test(path)) return <RequireRole me={me} need="admin"><AdminPage path={path} me={who} /></RequireRole>;
