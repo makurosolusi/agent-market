@@ -30,7 +30,7 @@ export async function handleAdmin(req: Request, d: PublishDeps): Promise<Respons
 
   if (isRead) {
     const u = new URL(req.url).searchParams;
-    const o = { cursor: u.get("cursor"), limit: u.has("limit") ? Number(u.get("limit")) : undefined };
+    const o = { cursor: u.get("cursor"), limit: u.has("limit") ? Number(u.get("limit")) : undefined, action: u.get("action") };
     try {
       return Response.json(what === "queue" ? listQueue(d, o) : what === "reports" ? listReports(d.db, o) : listModerationLog(d.db, o));
     } catch (e) {

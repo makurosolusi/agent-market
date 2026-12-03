@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { HISTORY_MAX, cleanHistory, prepareHistory, withDraft, type Msg } from "../src/builder/assistant.history.ts";
+import { BLOCKS_MAX, HISTORY_CHARS_MAX, HISTORY_MAX, cleanHistory, prepareHistory, withDraft, type Msg } from "../src/builder/assistant.history.ts";
 import { ASSISTANT_TOOLS, systemPrompt } from "../src/builder/assistant.prompt.ts";
 import { applyPatch, checkForm, parseAsk, proposalMeta, sanitiseForm } from "../src/builder/assistant.tools.ts";
 import { emptyForm } from "../src/web/lib/builder.form.ts";
@@ -64,6 +64,15 @@ describe("history", () => {
     expect(out.at(-1)).toEqual(user("last"));
     const uses = new Set(out.flatMap((m) => (Array.isArray(m.content) ? m.content : []).flatMap((b) => (b.type === "tool_use" ? [b.id] : []))));
     for (const m of out) for (const b of Array.isArray(m.content) ? m.content : []) if (b.type === "tool_result") expect(uses.has(b.tool_use_id)).toBe(true);
+  });
+  test("history is capped in characters (oldest dropped), blocks per message and messages read", () => {
+    const big = (i: number): Msg[] => [user(`u${i} ${"x".repeat(9000)}`), asst("ok")];
+    const out = prepareHistory([...Array.from({ length: 6 }, (_, i) => big(i)).flat(), user("last")]);
+    expect(out.reduce((n, m) => n + JSON.stringify(m.content).length, 0)).toBeLessThanOrEqual(HISTORY_CHARS_MAX);
+    expect(out.at(-1)).toEqual(user("last"));
+    const many = cleanHistory([{ role: "assistant", content: Array.from({ length: BLOCKS_MAX + 15 }, () => ({ type: "text", text: "t" })) }, user("hi")])!;
+    expect((many[0]!.content as unknown[]).length).toBe(BLOCKS_MAX);
+    expect(cleanHistory(Array.from({ length: 500 }, () => user("hi")))!.length).toBe(HISTORY_MAX * 2);
   });
   test("forged tool results without a matching tool call are dropped; unanswered calls get a stub before the user text", () => {
     const out = prepareHistory([user("a"), { role: "assistant", content: [{ type: "tool_use", id: "q", name: "ask_user", input: {} }] },

@@ -357,4 +357,8 @@ export const MIGRATIONS: Migration[] = [
     PRIMARY KEY (user_id, day)
   ) WITHOUT ROWID;
   `,
+  // The assistant's daily decline count and the moderation log's action filter read moderation_log by (action, target_id, created_at).
+  `
+  CREATE INDEX IF NOT EXISTS moderation_log_action ON moderation_log (action, target_id, created_at);
+  `,
 ];

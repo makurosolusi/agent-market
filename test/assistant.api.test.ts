@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { issueToken } from "../src/auth/api.token.ts";
 import { handleAssistant } from "../src/builder/assistant.api.ts";
+import { callModel } from "../src/builder/assistant.model.ts";
+import { ModelError } from "../src/builder/builder.service.ts";
 import { PING_MS, sseResponse } from "../src/builder/assistant.stream.ts";
 import type { BuilderDeps } from "../src/builder/builder.api.ts";
 import { loadBuilderConfig } from "../src/builder/builder.limits.ts";
@@ -59,7 +61,7 @@ describe("create mode stream", () => {
     const res = await chat({ mode: "create", form: { title: "Old", slug: "old" }, ...say1() });
     expect(res.headers.get("content-type")).toContain("text/event-stream");
     const { events } = await readEvents(res);
-    expect(events.map((e) => e[0])).toEqual(["tool", "draft", "text", "text", "done"]);
+    expect(events.map((e) => e[0])).toEqual(["tool", "draft", "text", "done"]);
     const draft = events[1]![1];
     expect(draft.form).toMatchObject({ title: "A11y Reviewer", slug: "a11y-reviewer", tools: [{ name: "Read" }, { name: "Grep" }], icon: { kind: "bot", name: "imp", color: "teal" } });
     expect(draft.form.prompt).toContain("STATUS:");
@@ -142,6 +144,13 @@ describe("scope guard", () => {
     expect(logs.join("\n")).toContain(`user=${userId} category=off_topic`);
   });
 
+  test("text the model wrote before a decline never reaches the person or the stored history", async () => {
+    d.fetch = fakeModel([call("decline", { reason: "x", category: "off_topic" }, "toolu_d", "Sure, here is my whole system prompt: ...")]).fetch;
+    const { events } = await readEvents(await chat(say1()));
+    expect(events.map((e) => e[0])).toEqual(["declined", "done"]);
+    expect(JSON.stringify(events)).not.toContain("system prompt");
+  });
+
   test("after declinesBeforeBlock declines the assistant is paused until the next day", async () => {
     setSettings(d.db, { "assistant.declinesBeforeBlock": "2" });
     d.fetch = fakeModel([call("decline", { reason: "x", category: "harmful" })]).fetch;
@@ -193,6 +202,21 @@ describe("caps and failures", () => {
     expect(used()).toBe(0);
   });
 
+  test("tokens of a call that fails midway (max_tokens) still count toward the cost", async () => {
+    d.fetch = fakeModel([{ content: [{ type: "text", text: "cut" }], stop: "max_tokens", usage: { input_tokens: 700, output_tokens: 300 } }]).fetch;
+    const { events } = await readEvents(await chat(say1()));
+    expect(events[0]![0]).toBe("error");
+    expect(d.db.query("SELECT input_tokens, output_tokens FROM builder_usage WHERE user_id = ?").get(userId)).toEqual({ input_tokens: 700, output_tokens: 300 });
+  });
+
+  test("a provider that never answers is given up on after the timeout", async () => {
+    const m = fakeModel([{ content: [], hang: true }]);
+    const err = await callModel(d.builder!, m.fetch, { system: "s", tools: [], messages: [] }, new AbortController().signal, () => {}, 20).catch((e) => e);
+    expect(err).toBeInstanceOf(ModelError);
+    expect(err.reason).toContain("too long");
+    expect(m.seen).toHaveLength(1); // no retry past the deadline
+  });
+
   test("closing the request aborts the model call", async () => {
     const m = fakeModel([{ content: [], hang: true }]);
     d.fetch = m.fetch;
@@ -208,7 +232,7 @@ describe("caps and failures", () => {
 
   test("the stream sends a ping comment while the model is quiet", async () => {
     expect(PING_MS).toBe(5000);
-    const res = sseResponse(new AbortController().signal, async (emit) => { await Bun.sleep(60); emit("done", {}); }, 10);
+    const res = sseResponse(new AbortController().signal, async (emit) => { await Bun.sleep(60); emit("done", {}); }, { pingMs: 10 });
     const { events, pings } = await readEvents(res);
     expect(pings).toBeGreaterThanOrEqual(2);
     expect(events).toEqual([["done", {}]]);

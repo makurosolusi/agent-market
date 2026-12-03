@@ -10,6 +10,9 @@ export interface Msg { role: "user" | "assistant"; content: string | Block[] }
 /** Messages sent to the model per turn (plan decision 8). */
 export const HISTORY_MAX = 24;
 export const MESSAGE_MAX = 4000;
+/** Per request: characters across the history sent to the model, blocks per message, and messages read from the body. */
+export const HISTORY_CHARS_MAX = 60_000;
+export const BLOCKS_MAX = 20;
 const BLOCK_TEXT_MAX = 30_000;
 const TOOLS = [TOOL_UPDATE, TOOL_ASK, TOOL_DECLINE];
 const ID_RE = /^[\w-]{1,80}$/;
@@ -30,11 +33,11 @@ function cleanBlock(b: unknown): Block | null {
 export function cleanHistory(raw: unknown): Msg[] | null {
   if (!Array.isArray(raw) || !raw.length) return null;
   const out: Msg[] = [];
-  for (const m of raw) {
+  for (const m of raw.slice(-HISTORY_MAX * 2)) { // the oldest are never sent anyway
     if (!isObj(m) || (m.role !== "user" && m.role !== "assistant")) return null;
     if (typeof m.content === "string") out.push({ role: m.role, content: m.content.slice(0, BLOCK_TEXT_MAX) });
     else if (Array.isArray(m.content)) {
-      const blocks = m.content.map(cleanBlock).filter((b): b is Block => !!b);
+      const blocks = m.content.slice(0, BLOCKS_MAX).map(cleanBlock).filter((b): b is Block => !!b);
       if (blocks.length) out.push({ role: m.role, content: blocks });
     }
   }
@@ -44,6 +47,7 @@ export function cleanHistory(raw: unknown): Msg[] | null {
 
 const blocksOf = (m: Msg): Block[] => (typeof m.content === "string" ? [{ type: "text", text: m.content }] : m.content);
 const toolUses = (m: Msg): Extract<Block, { type: "tool_use" }>[] => (m.role === "assistant" ? blocksOf(m).filter((b) => b.type === "tool_use") : []);
+const sizeOf = (m: Msg): number => (typeof m.content === "string" ? m.content.length : JSON.stringify(m.content).length);
 const isPlainUser = (m: Msg) => m.role === "user" && (typeof m.content === "string" || blocksOf(m).every((b) => b.type === "text"));
 
 /**
@@ -52,6 +56,8 @@ const isPlainUser = (m: Msg) => m.role === "user" && (typeof m.content === "stri
  */
 export function prepareHistory(msgs: Msg[]): Msg[] {
   let tail = msgs.slice(-HISTORY_MAX);
+  // Drop the oldest until the history fits the character budget (the last message is at most MESSAGE_MAX, so it always stays).
+  while (tail.length > 1 && tail.reduce((n, m) => n + sizeOf(m), 0) > HISTORY_CHARS_MAX) tail = tail.slice(1);
   const first = tail.findIndex(isPlainUser);
   tail = first < 0 ? msgs.slice(-1) : tail.slice(first);
   const out: Msg[] = [];

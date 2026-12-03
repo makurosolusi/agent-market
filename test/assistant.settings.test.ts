@@ -58,6 +58,15 @@ describe("/v1/dev/flags/assistant", () => {
     expect(m.db.query("SELECT COUNT(*) AS n FROM assistant_usage").get()).toEqual({ n: 0 });
   });
 
+  test("admins read declines with ?action=; the moderation_log index exists", async () => {
+    logModeration(m.db, { actorId: 1, action: "assistant.decline", targetKind: "user", targetId: 1, reason: "harmful" });
+    logModeration(m.db, { actorId: 1, action: "user.ban", targetKind: "user", targetId: 2 });
+    const get = async (q: string) => (await (await m.get(`/v1/admin/moderation-log${q}`, { headers: { authorization: `Bearer ${tok.adm}` } })).json()).items.map((e: { action: string }) => e.action);
+    expect(await get("")).toEqual(["user.ban"]);
+    expect(await get("?action=assistant.decline")).toEqual(["assistant.decline"]);
+    expect(m.db.query("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'moderation_log_action'").get()).toEqual({ name: "moderation_log_action" });
+  });
+
   test("the chat route is wired into the router (503 builder_disabled without a key, not 404)", async () => {
     const res = await m.get("/v1/builder/chat", { method: "POST", headers: { authorization: `Bearer ${tok.root}`, "content-type": "application/json" }, body: JSON.stringify({ messages: [{ role: "user", content: "hi" }] }) });
     expect([res.status, (await res.json()).error.code]).toEqual([503, "builder_disabled"]);

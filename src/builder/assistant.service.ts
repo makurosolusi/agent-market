@@ -51,11 +51,16 @@ export async function runTurn(t: Turn, emit: Emit): Promise<void> {
   const system = systemPrompt(t.mode);
   try {
     for (let call = 0; call < MAX_MODEL_CALLS; call++) {
-      const ans = await callModel(t.cfg, t.fetch, { system, tools: ASSISTANT_TOOLS, messages: [...messages, ...out] }, t.signal, (delta) => { served = true; emit("text", { delta }); });
+      // Text is held until the call ends: a decline must not let the model's own words reach the person.
+      const ans = await callModel(t.cfg, t.fetch, { system, tools: ASSISTANT_TOOLS, messages: [...messages, ...out] }, t.signal, () => {});
       recordUsage(t.db, t.userId, t.day, ans.inputTokens, ans.outputTokens, costUsd(t.cfg, ans.inputTokens, ans.outputTokens));
       if (!ans.content.length) throw new ModelError("model returned an empty answer", "The AI model answered with nothing; try again");
-      out.push({ role: "assistant", content: ans.content });
-      const uses = ans.content.filter((b) => b.type === "tool_use");
+      const declining = ans.content.some((b) => b.type === "tool_use" && b.name === TOOL_DECLINE);
+      const content = declining ? ans.content.filter((b) => b.type !== "text") : ans.content;
+      const said = content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
+      if (said) { served = true; emit("text", { delta: said }); }
+      out.push({ role: "assistant", content });
+      const uses = content.filter((b) => b.type === "tool_use");
       if (!uses.length) break;
       const results: Block[] = [];
       let ended = false;
@@ -85,6 +90,7 @@ export async function runTurn(t: Turn, emit: Emit): Promise<void> {
     }
   } catch (e) {
     if (t.signal.aborted) return;
+    if (e instanceof ModelError && e.usage) recordUsage(t.db, t.userId, t.day, e.usage.inputTokens, e.usage.outputTokens, costUsd(t.cfg, e.usage.inputTokens, e.usage.outputTokens));
     if (!served) refundMessage(t.db, t.userId, t.day);
     const reason = e instanceof ModelError ? e.reason : "The assistant hit an unexpected problem; try again";
     console.error(`assistant: turn for user ${t.userId} failed: ${(e as Error).message.split(t.cfg.apiKey).join("***")}`);

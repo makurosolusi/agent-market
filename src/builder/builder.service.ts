@@ -35,7 +35,9 @@ export interface DraftResult { draft: Draft; lint: LintResult; scan: ScanResult;
 
 /** `reason` is safe to show the author (provider's own words, key redacted); `message` is for the server log. */
 export class ModelError extends Error {
-  constructor(message: string, readonly reason = "") { super(message); }
+  /** Tokens the provider already billed when the call failed midway (max_tokens, broken stream); the caller still counts their cost. */
+  usage?: { inputTokens: number; outputTokens: number };
+  constructor(message: string, readonly reason = "", usage?: { inputTokens: number; outputTokens: number }) { super(message); this.usage = usage; }
 }
 
 const REASON_MAX = 200;

@@ -43,5 +43,5 @@ export async function handleAssistant(req: Request, d: BuilderDeps): Promise<Res
       : fail(429, "builder_budget", "The assistant's daily budget is used up; try again tomorrow or use the manual editor");
   }
   const turn = { cfg: d.builder, fetch: d.fetch, db: d.db, userId: p.user.id, day, mode, form: sanitiseForm(body.form), history, settings, now: d.now };
-  return sseResponse(req.signal, (emit, signal) => runTurn({ ...turn, signal }, emit));
+  return sseResponse(req.signal, (emit, signal) => runTurn({ ...turn, signal }, emit), { secret: d.builder.apiKey });
 }

@@ -50,25 +50,44 @@ async function fromStream(body: ReadableStream<Uint8Array>, onText: (d: string) 
   const reader = body.getReader();
   const dec = new TextDecoder();
   let buf = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    buf += dec.decode(value, { stream: true });
-    for (let i = buf.indexOf("\n\n"); i >= 0; i = buf.indexOf("\n\n")) {
-      const data = buf.slice(0, i).split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim()).join("");
-      buf = buf.slice(i + 2);
-      if (!data || data === "[DONE]") continue;
-      let ev: Json;
-      try { ev = JSON.parse(data); } catch { throw new ModelError("model stream sent invalid JSON", "The AI provider sent a broken answer; try again"); }
-      handle(ev);
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      for (let i = buf.indexOf("\n\n"); i >= 0; i = buf.indexOf("\n\n")) {
+        const data = buf.slice(0, i).split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim()).join("");
+        buf = buf.slice(i + 2);
+        if (!data || data === "[DONE]") continue;
+        let ev: Json;
+        try { ev = JSON.parse(data); } catch { throw new ModelError("model stream sent invalid JSON", "The AI provider sent a broken answer; try again", { inputTokens: ans.inputTokens, outputTokens: ans.outputTokens }); }
+        handle(ev);
+      }
     }
+  } catch (e) {
+    if (e instanceof ModelError) e.usage ??= { inputTokens: ans.inputTokens, outputTokens: ans.outputTokens };
+    throw e;
   }
   ans.content = blocks.filter((b): b is Block => !!b);
   return ans;
 }
 
+/** A whole model call (connect, stream, read) may take this long before it is given up. */
+export const MODEL_TIMEOUT_MS = 120_000;
+
+/** One model call that gives up after `timeoutMs`; `signal` (the client leaving) still wins and rethrows as is. */
+export async function callModel(c: BuilderConfig, doFetch: FetchLike, req: ModelRequest, signal: AbortSignal, onText: (d: string) => void, timeoutMs = MODEL_TIMEOUT_MS): Promise<ModelAnswer> {
+  const limit = AbortSignal.timeout(timeoutMs);
+  try {
+    return await callOnce(c, doFetch, req, AbortSignal.any([signal, limit]), onText);
+  } catch (e) {
+    if (limit.aborted && !signal.aborted) throw new ModelError(`model call timed out after ${timeoutMs} ms`, "The AI provider took too long to answer; try again");
+    throw e;
+  }
+}
+
 /** tool_choice stays "auto": the owner's proxy rejects forced tools for these models (see builder.service.ts generateDraft). */
-export async function callModel(c: BuilderConfig, doFetch: FetchLike, req: ModelRequest, signal: AbortSignal, onText: (d: string) => void): Promise<ModelAnswer> {
+async function callOnce(c: BuilderConfig, doFetch: FetchLike, req: ModelRequest, signal: AbortSignal, onText: (d: string) => void): Promise<ModelAnswer> {
   const init: RequestInit = {
     method: "POST", headers: modelHeaders(c), signal,
     body: JSON.stringify({ model: c.model, max_tokens: c.maxOutputTokens, system: req.system, tools: req.tools, tool_choice: { type: "auto" }, messages: req.messages, stream: true }),
@@ -91,6 +110,6 @@ export async function callModel(c: BuilderConfig, doFetch: FetchLike, req: Model
     ans = fromJson((await res.json()) as Json);
     for (const b of ans.content) if (b.type === "text") onText(b.text);
   }
-  if (ans.stopReason === "max_tokens") throw new ModelError("model output hit max_tokens", `The answer was cut off at ${c.maxOutputTokens} output tokens`);
+  if (ans.stopReason === "max_tokens") throw new ModelError("model output hit max_tokens", `The answer was cut off at ${c.maxOutputTokens} output tokens`, { inputTokens: ans.inputTokens, outputTokens: ans.outputTokens });
   return ans;
 }

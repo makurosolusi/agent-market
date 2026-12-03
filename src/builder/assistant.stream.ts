@@ -7,7 +7,8 @@ export type Emit = (event: string, data: unknown) => void;
  * Streams what `run` emits. `run` gets an abort signal that fires when the client disconnects (stream cancelled or `reqSignal` aborted),
  * so the model call and any further work stop. A throw in `run` ends the stream; `run` should emit its own `error` event first.
  */
-export function sseResponse(reqSignal: AbortSignal, run: (emit: Emit, signal: AbortSignal) => Promise<void>, pingMs = PING_MS): Response {
+export function sseResponse(reqSignal: AbortSignal, run: (emit: Emit, signal: AbortSignal) => Promise<void>, o: { pingMs?: number; secret?: string } = {}): Response {
+  const { pingMs = PING_MS, secret = "" } = o;
   const abort = new AbortController();
   const enc = new TextEncoder();
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -21,7 +22,7 @@ export function sseResponse(reqSignal: AbortSignal, run: (emit: Emit, signal: Ab
       abort.signal.addEventListener("abort", () => clearInterval(timer), { once: true });
       const emit: Emit = (event, data) => push(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
       run(emit, abort.signal).catch((e) => {
-        if (!abort.signal.aborted) console.error(`assistant: stream failed: ${(e as Error).message}`);
+        if (!abort.signal.aborted) console.error(`assistant: stream failed: ${secret ? (e as Error).message.split(secret).join("***") : (e as Error).message}`);
       }).finally(finish);
     },
     cancel() { abort.abort(); closed = true; clearInterval(timer); },
