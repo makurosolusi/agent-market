@@ -50,10 +50,9 @@ async function putSettings(req: Request, d: SetupDeps): Promise<Response> {
   // may fix PUBLIC_ORIGIN (and only that) even though that address is not the saved origin yet.
   const seen = requestOrigin(req);
   const sent = req.headers.get("origin");
-  if (sent && sent !== seen && sent.replace(/^https:/, "http:") === seen) {
-    return fail(400, "proxy_proto", "Your proxy doesn't send X-Forwarded-Proto; set the Public URL by hand (or fix the proxy)");
-  }
-  const ownOrigin = sent === seen;
+  // Only matters on the hatch (Origin is not the saved PUBLIC_ORIGIN): the same address seen as http means the proxy drops X-Forwarded-Proto.
+  const noProto = !!sent && sent !== seen && sent.replace(/^https:/, "http:") === seen;
+  const ownOrigin = sent === seen || noProto;
   const cfg = authCfg(d);
   const crossOrigin = !!cfg && csrfBlocked(req, cfg) !== null;
   const p = adminCaller(req, d, ownOrigin);
@@ -64,6 +63,7 @@ async function putSettings(req: Request, d: SetupDeps): Promise<Response> {
   if (!parsed.ok) return fail(400, "bad_field", parsed.message, { field: parsed.field });
   const keys = Object.keys(parsed.values);
   if (crossOrigin && (keys.length !== 1 || keys[0] !== "PUBLIC_ORIGIN")) return fail(403, "bad_origin", "Origin header missing or not allowed");
+  if (crossOrigin && noProto) return fail(400, "proxy_proto", "Your proxy doesn't send X-Forwarded-Proto; set the Public URL by hand (or fix the proxy)");
   const locked = keys.find((k) => SIGN_IN_KEYS.includes(k as SettingKey));
   if (locked && !isSuperAdmin(p.user)) return fail(403, "forbidden", "Only a super admin can change sign-in settings", { field: locked });
   d.db.transaction(() => {
