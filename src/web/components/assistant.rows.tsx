@@ -6,6 +6,7 @@ import { Icons } from "@/lib/icons.ts";
 import { loginHref } from "@/lib/path.route.ts";
 import { btn } from "@/components/builder.start.tsx";
 import { cn } from "@/lib/cn.ts";
+import { Markdown } from "@/lib/markdown.render.tsx";
 
 type Of<K extends ChatItem["kind"]> = Extract<ChatItem, { kind: K }>;
 
@@ -16,7 +17,7 @@ export const UserRow = ({ item }: { item: Of<"user"> }) => (
 export const AssistantRow = ({ item }: { item: Of<"assistant"> }) => (
   <li className="flex gap-3">
     <span aria-hidden className="mt-0.5 inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-muted"><Icons.assist className="size-4 text-brand" /></span>
-    <p className="min-w-0 max-w-[85%] whitespace-pre-wrap break-words text-sm leading-relaxed"><span className="sr-only">Assistant: </span>{item.text}</p>
+    <div className="min-w-0 max-w-[85%] text-sm leading-relaxed"><span className="sr-only">Assistant: </span><Markdown text={item.text} /></div>
   </li>
 );
 
@@ -33,7 +34,7 @@ export function DraftRow({ item, canUndo, onUndo }: { item: Of<"draft">; canUndo
   return (
     <li className="ml-10 rounded-xl border bg-card p-3 text-sm">
       <p className="flex items-center gap-2 font-medium"><Icons.published aria-hidden className="size-4 text-ok" />{item.undone ? "Change undone" : "Bot updated"}</p>
-      {item.summary && <p className={cn("mt-1 text-muted-foreground", item.undone && "line-through")}>{item.summary}</p>}
+      {item.summary && <Markdown text={item.summary} className={cn("mt-1 text-muted-foreground", item.undone && "line-through")} />}
       {item.changed.length > 0 && <p className="mt-1 text-xs text-muted-foreground">Changed: {item.changed.map((k) => FIELD_LABEL[k] ?? k).join(", ")}</p>}
       {canUndo && !item.undone && <button type="button" onClick={onUndo} className={cn(btn, "mt-2 min-h-11 border text-sm hover:bg-surface-hover")}><Icons.undo aria-hidden className="size-4" />Undo</button>}
     </li>
@@ -46,7 +47,7 @@ export function AskRow({ item, active, onPick }: { item: Of<"ask">; active: bool
   if (item.answered) return <li className="ml-10 text-sm font-medium text-muted-foreground">{item.question}</li>;
   return (
     <li className="ml-10 space-y-2">
-      <p className="text-sm font-medium">{item.question}</p>
+      <Markdown text={item.question} className="text-sm font-medium" />
       {item.choices.length > 0 && (
         <ul aria-label="Suggested replies" className="flex flex-wrap gap-2">
           {item.choices.map((c, i) => (
@@ -61,7 +62,7 @@ export function AskRow({ item, active, onPick }: { item: Of<"ask">; active: bool
 
 /** The assistant declined an off-task or abusive request: a calm notice, not an error. */
 export const NoticeRow = ({ item }: { item: Of<"notice"> }) => (
-  <li role="note" className="ml-10 flex items-start gap-2 rounded-xl border bg-muted p-3 text-sm"><Icons.info aria-hidden className="mt-0.5 size-4 shrink-0" /><span>{item.text}</span></li>
+  <li role="note" className="ml-10 flex items-start gap-2 rounded-xl border bg-muted p-3 text-sm"><Icons.info aria-hidden className="mt-0.5 size-4 shrink-0" /><Markdown text={item.text} /></li>
 );
 
 /** A failed reply in its own words, with Retry and the other things that make sense for that cause. */
