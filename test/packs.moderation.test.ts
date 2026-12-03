@@ -61,7 +61,12 @@ test("an author cannot lift a status an admin set, but can list again what they 
 
 test("two concurrent first publishes of one slug: one creates, the other adds a version or conflicts, never a 500", async () => {
   const [a, b] = await Promise.all([1, 2].map((i) => w.call("bob", "POST", "/v1/packs", pack({ slug: "race", version: `1.0.${i}`, members: [{ id: "bob/other", version: "1.0.0" }] }))));
-  expect([a!.status, b!.status].sort()).toEqual([200, 201]);
+  // Signing finishes in any order, so the lower version can land second and is then correctly refused as not higher.
+  const [created, other] = a!.status === 201 ? [a!, b!] : [b!, a!];
+  expect(created.status).toBe(201);
+  expect([200, 409]).toContain(other.status);
+  if (other.status === 409) expect(((await other.json()) as { error: { code: string } }).error.code).toBe("version_not_higher");
+  expect((w.m.db.query("SELECT COUNT(*) AS n FROM packs WHERE slug = 'race'").get() as { n: number }).n).toBe(1);
   const dup = await Promise.all([1, 2].map(() => w.call("bob", "POST", "/v1/packs", pack({ slug: "race2", members: [{ id: "bob/other", version: "1.0.0" }] }))));
   expect(dup.map((r) => r.status).sort()).toEqual([201, 409]);
 });
