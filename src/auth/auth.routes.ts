@@ -31,8 +31,8 @@ const jwksByDeps = new WeakMap<AuthDeps, JwksCache>();
 /** Browser navigations get a page with a way back to sign-in; API clients keep the JSON error. Logs only the reason and the two origins. */
 function badState(req: Request, d: AuthDeps, reason: "no_cookie" | "state_differs", clear: string): Response {
   const seen = requestOrigin(req);
-  const why = new URL(seen).host !== new URL(d.cfg.origin).host ? "origin_mismatch" : reason;
-  console.warn(`auth: bad_state (${why}): callback seen on ${seen}, PUBLIC_ORIGIN is ${d.cfg.origin}`);
+  const mismatch = new URL(seen).host !== new URL(d.cfg.origin).host;
+  console.warn(`auth: bad_state (${reason}, origin_mismatch=${mismatch}): callback seen on ${seen}, PUBLIC_ORIGIN is ${d.cfg.origin}`);
   if (!(req.headers.get("accept") ?? "").includes("text/html")) return errorResponse(400, "bad_state", "OAuth state mismatch or missing", { "Set-Cookie": clear });
   return refusal(400, "Sign-in expired", "Sign-in expired or was started on another address. Try again.", [clear], { href: d.cfg.origin + "/login", label: "Back to sign-in" });
 }

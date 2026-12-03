@@ -25,7 +25,7 @@ describe("login starts on PUBLIC_ORIGIN", () => {
     test(`${p}: another host is redirected to the same path on PUBLIC_ORIGIN, next kept`, async () => {
       const r = await call(`http://localhost:3000/auth/${p}/login?next=%2Fadmin`, { host: "localhost:3000" });
       expect(r.status).toBe(302);
-      expect(r.headers.get("location")).toBe(`${PUBLIC}/auth/${p}/login?next=%2Fadmin`);
+      expect(r.headers.get("location")).toBe(`${PUBLIC}/auth/${p}/login?next=%2Fadmin&_po=1`);
       expect(r.headers.get("set-cookie")).toBeNull();
     });
     test(`${p}: on PUBLIC_ORIGIN (forwarded proto) it goes to the provider and sets the cookie`, async () => {
@@ -35,6 +35,23 @@ describe("login starts on PUBLIC_ORIGIN", () => {
       expect(r.headers.get("set-cookie")).toContain("__Host-oauth_tx=");
     });
   }
+});
+
+describe("proxy edge cases", () => {
+  test("a Host-rewriting proxy gets one redirect, then normal login (no loop)", async () => {
+    const h = { host: "127.0.0.1:3000" };
+    const r1 = await call("http://127.0.0.1:3000/auth/google/login?next=%2Fadmin", h);
+    expect(r1.status).toBe(302);
+    const loc = r1.headers.get("location")!;
+    expect(loc).toStartWith(`${PUBLIC}/auth/google/login`);
+    expect(loc).toContain("_po=1");
+    const r2 = await call(loc.replace(PUBLIC, "http://127.0.0.1:3000"), h);
+    expect(r2.headers.get("set-cookie")).toContain("__Host-oauth_tx=");
+  });
+  test("a malformed X-Forwarded-Host falls back instead of throwing", async () => {
+    expect(requestOrigin(new Request("http://127.0.0.1:3000/x", { headers: { "x-forwarded-host": "a b" } }))).toBe("http://127.0.0.1:3000");
+    expect((await call(`${PUBLIC}/api/auth/callback/google?code=c&state=s`, { "x-forwarded-host": "a b", accept: "text/html" })).status).toBe(400);
+  });
 });
 
 describe("bad_state", () => {

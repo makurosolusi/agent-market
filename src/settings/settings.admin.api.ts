@@ -48,7 +48,14 @@ export const adminDenied = (req: Request, d: SetupDeps): Response | null => {
 async function putSettings(req: Request, d: SetupDeps): Promise<Response> {
   // Escape hatch for a wrong PUBLIC_ORIGIN: the cookie is host-bound (__Host-), so a request whose Origin is the very address it was sent to
   // may fix PUBLIC_ORIGIN (and only that) even though that address is not the saved origin yet.
-  const ownOrigin = req.headers.get("origin") === requestOrigin(req);
+  const seen = requestOrigin(req);
+  const sent = req.headers.get("origin");
+  if (sent && sent !== seen && sent.replace(/^https:/, "http:") === seen) {
+    return fail(400, "proxy_proto", "Your proxy doesn't send X-Forwarded-Proto; set the Public URL by hand (or fix the proxy)");
+  }
+  const ownOrigin = sent === seen;
+  const cfg = authCfg(d);
+  const crossOrigin = !!cfg && csrfBlocked(req, cfg) !== null;
   const p = adminCaller(req, d, ownOrigin);
   if (p instanceof Response) return p;
   const body = await readBody(req);
@@ -56,7 +63,7 @@ async function putSettings(req: Request, d: SetupDeps): Promise<Response> {
   const parsed = parseSettings(body.settings);
   if (!parsed.ok) return fail(400, "bad_field", parsed.message, { field: parsed.field });
   const keys = Object.keys(parsed.values);
-  if (csrfBlocked(req, authCfg(d)!) && (keys.length !== 1 || keys[0] !== "PUBLIC_ORIGIN")) return fail(403, "bad_origin", "Origin header missing or not allowed");
+  if (crossOrigin && (keys.length !== 1 || keys[0] !== "PUBLIC_ORIGIN")) return fail(403, "bad_origin", "Origin header missing or not allowed");
   const locked = keys.find((k) => SIGN_IN_KEYS.includes(k as SettingKey));
   if (locked && !isSuperAdmin(p.user)) return fail(403, "forbidden", "Only a super admin can change sign-in settings", { field: locked });
   d.db.transaction(() => {
