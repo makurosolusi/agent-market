@@ -13,6 +13,7 @@ import { withFirstGithubAdmin } from "./settings/local.admin.ts";
 import { handleSetup } from "./settings/setup.api.ts";
 import { claimLinkAtStart, claimValid, withSetupClaim } from "./settings/setup.claim.ts";
 import { effectiveEnv, isSetUp, reviewRequired } from "./settings/settings.store.ts";
+import { handlePage, handleSeoFile, SEO_FILE_ROUTES, type SeoDeps } from "./seo/seo.handler.ts";
 import { DEFAULT_KEY_FILE, loadOrCreateSigner } from "./signing/key.store.ts";
 import { version } from "../package.json";
 
@@ -99,11 +100,32 @@ const handle = async (req: Request, srv: Srv): Promise<Response> =>
     onChange: () => rebuild(),
   })) ?? api(req, srv);
 
+// Pages go through handlePage, which puts per-route meta (title, Open Graph, JSON-LD) into the web shell: crawlers do not run JS.
+// The shell is the HTML import served at the internal /_shell path (robots.txt disallows it) and read back by handlePage.
+let shellHtml: string | null = null;
+const seo: SeoDeps = {
+  db, env, iconsDir: join(dataDir, "icons"),
+  shell: async () => {
+    if (shellHtml) return shellHtml;
+    // server.fetch() skips the HTML-import routes, so the shell is read over loopback (HOST, or 127.0.0.1 when bound to every address).
+    const bound = env.HOST && env.HOST !== "0.0.0.0" && env.HOST !== "::" ? env.HOST : "127.0.0.1";
+    const res = await fetch(`http://${bound.includes(":") ? `[${bound}]` : bound}:${server.port}/_shell`);
+    if (!res.ok) throw new Error(`web shell unavailable: /_shell answered ${res.status}`);
+    const html = await res.text();
+    if (!server.development) shellHtml = html; // dev HMR output changes; a production build's does not
+    return html;
+  },
+};
+const seoFile = (req: Request) => handleSeoFile(req, seo);
+const page = (req: Request) => handlePage(req, seo);
+
 // Specific routes win over the "/*" web fallback (client-side routing of the web UI lives behind it).
 // Until set up, every page redirects to the wizard at /setup.
 const routes = () => ({
-  "/*": isSetUp(db, env) ? index : () => Response.redirect("/setup", 302),
-  "/setup": index,
+  "/*": isSetUp(db, env) ? page : () => Response.redirect("/setup", 302),
+  "/setup": page,
+  "/_shell": index,
+  ...Object.fromEntries(SEO_FILE_ROUTES.map((r) => [r, seoFile])),
   "/v1/*": handle, "/auth/*": handle, "/api/auth/*": handle, "/.well-known/*": handle, "/assets/icons/*": handle, "/assets/avatars/*": handle,
   [`${MONACO_PREFIX}*`]: serveMonaco,
 });

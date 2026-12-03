@@ -1,0 +1,2 @@
+Inter (Inter_400Regular.ttf, Inter_700Bold.ttf) is Copyright The Inter Project Authors (https://github.com/rsms/inter), licensed under the SIL Open Font License 1.1: https://openfontlicense.org
+Used only to draw the share images (seo.og.card.ts). The files come from the @expo-google-fonts/inter npm package.
