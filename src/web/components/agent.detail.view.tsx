@@ -6,6 +6,7 @@ import { Rating } from "@/components/rating.tsx";
 import { RiskBadge } from "@/components/risk.badge.tsx";
 import { VersionList } from "@/components/version.list.tsx";
 import { CommentList, ReviewList } from "@/components/feedback.list.tsx";
+import { AgentPacks } from "@/components/agent.packs.tsx";
 import { HirePanel } from "@/components/hire.panel.tsx";
 import { ReportButton } from "@/components/report.button.tsx";
 
@@ -65,6 +66,8 @@ export function AgentDetailView({ agent, extras, marketUrl }: { agent: AgentDeta
             </p>
           )}
         </section>
+
+        <AgentPacks id={agent.id} />
 
         <section aria-labelledby="versions-h">
           <h2 id="versions-h" className={H2}>Versions</h2>

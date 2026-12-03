@@ -8,6 +8,7 @@ import { listAgents, type ListQuery } from "@/lib/market.client.ts";
 import { pathHref, type Route } from "@/lib/path.route.ts";
 import { useAsync } from "@/lib/use.async.ts";
 import { AgentCard } from "@/components/agent.card.tsx";
+import { CatalogTabs } from "@/components/section.tabs.tsx";
 import { ErrorState } from "@/components/state.views.tsx";
 import { BrowseResults } from "@/pages/browse.page.tsx";
 
@@ -38,13 +39,13 @@ export async function getFeatured(signal: AbortSignal): Promise<AgentSummary[]> 
 }
 
 /** Category chips with bot faces; `active` is the selected slug ("" = all). */
-export function CategoryChips({ categories, active }: { categories: Category[]; active: string }) {
+export function CategoryChips({ categories, active, base = "/market" }: { categories: Category[]; active: string; base?: "/market" | "/divisions" }) {
   const chip = "inline-flex min-h-11 shrink-0 items-center gap-2 rounded-full border px-3 pr-4 text-sm font-medium hover:bg-surface-hover";
   return (
     <nav aria-label="Categories" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
-      <a href="/market" aria-current={active === "" ? "page" : undefined} className={cn(chip, "px-4", active === "" && "bg-primary text-primary-foreground hover:bg-primary")}>All</a>
+      <a href={base} aria-current={active === "" ? "page" : undefined} className={cn(chip, "px-4", active === "" && "bg-primary text-primary-foreground hover:bg-primary")}>All</a>
       {categories.map((c) => (
-        <a key={c.slug} href={pathHref("/market", { category: c.slug })} aria-current={active === c.slug ? "page" : undefined} className={cn(chip, active === c.slug && "bg-primary text-primary-foreground hover:bg-primary")}>
+        <a key={c.slug} href={pathHref(base, { category: c.slug })} aria-current={active === c.slug ? "page" : undefined} className={cn(chip, active === c.slug && "bg-primary text-primary-foreground hover:bg-primary")}>
           <BotFace id={c.botIcon} size={28} decorative />{c.label}
         </a>
       ))}
@@ -91,9 +92,13 @@ export function MarketPage({ route }: { route: Route }) {
   return (
     <div className="space-y-8">
       <div className="space-y-4">
-        <div>
-          <h1 className="text-3xl font-semibold tracking-tight">{q ? `Results for "${q}"` : category ? label : "Market"}</h1>
-          {!filtered && <p className="mt-1 text-muted-foreground">Ready-made Claude Code agents. Every version is signed and scanned.</p>}
+        <CatalogTabs active="/market" />
+        <div className="flex flex-wrap items-end gap-3">
+          <div className="min-w-0 flex-1 basis-64">
+            <h1 className="text-3xl font-semibold tracking-tight">{q ? `Results for "${q}"` : category ? label : "Bots"}</h1>
+            {!filtered && <p className="mt-1 text-muted-foreground">Ready-made Claude Code agents. Every version is signed and scanned.</p>}
+          </div>
+          <a href="/build" className="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground"><Icons.add aria-hidden className="size-4" />New bot</a>
         </div>
         <CategoryChips categories={categories} active={category} />
       </div>

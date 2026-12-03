@@ -13,6 +13,7 @@ import { ghostBtn, StartStep } from "@/components/builder.start.tsx";
 import { StepFooter, StepNav, useLeaveGuard, useLint, useStepFocus } from "@/components/builder.steps.tsx";
 import { SECTIONS } from "@/components/builder.sections.tsx";
 import { blockingCount, PublishAction, Published, ReviewSection } from "@/components/builder.review.tsx";
+import { BuildTabs } from "@/components/section.tabs.tsx";
 import { BuilderPreview } from "@/components/builder.preview.tsx";
 import { cn } from "@/lib/cn.ts";
 import { Icons } from "@/lib/icons.ts";
@@ -93,12 +94,7 @@ export function BuilderPage({ me }: { me: Me | null }) {
           <button type="button" onClick={startOver} className={ghostBtn}>Discard and start over</button>
         </div>
       )}
-      {step === "start" && (
-        <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
-          Want a whole team instead?
-          <a href="/build/division" className="inline-flex min-h-11 items-center gap-1.5 font-medium text-brand hover:underline"><Icons.build aria-hidden className="size-4" />Build a division</a>
-        </p>
-      )}
+      {step === "start" && <BuildTabs active="/build" />}
       {form && <StepNav steps={STEPS} step={step} findings={findings} onGo={go} />}
       <div className="grid gap-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_22rem]">
         <div className="min-w-0 space-y-6">

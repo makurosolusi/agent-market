@@ -22,22 +22,23 @@ function FootLink({ href, children }: { href: string; children: ReactNode }) {
   return <a href={href} className="inline-flex min-h-11 items-center gap-1.5 px-2 hover:text-foreground"><Icon aria-hidden className="size-4" />{children}</a>;
 }
 
-/** Market search box; submitting keeps the category and goes to /market?q=. */
-function MarketSearch({ route }: { route: Route }) {
+/** Catalog search box (Bots or Divisions, whichever section you are in); submitting keeps the category and goes to /market?q= or /divisions?q=. */
+function MarketSearch({ route, base }: { route: Route; base: "/market" | "/divisions" }) {
   const q = route.params.get("q") ?? "";
+  const what = base === "/market" ? "bots" : "divisions";
   return (
     <form
       role="search"
-      key={q}
+      key={`${base}${q}`}
       className="relative order-last w-full md:order-none md:max-w-md md:flex-1"
       onSubmit={(e) => {
         e.preventDefault();
         const v = String(new FormData(e.currentTarget).get("q") ?? "").trim();
-        navigate(pathHref("/market", { q: v, category: route.params.get("category") ?? undefined }));
+        navigate(pathHref(base, { q: v, category: route.params.get("category") ?? undefined }));
       }}
     >
       <Search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-      <input name="q" type="search" defaultValue={q} aria-label="Search bots" placeholder="Search bots" className="min-h-11 w-full rounded-full border border-input bg-background pr-4 pl-9 text-sm" />
+      <input name="q" type="search" defaultValue={q} aria-label={`Search ${what}`} placeholder={`Search ${what}`} className="min-h-11 w-full rounded-full border border-input bg-background pr-4 pl-9 text-sm" />
     </form>
   );
 }
@@ -57,7 +58,8 @@ export function SiteShell({ route, me, children }: { route: Route; me: Account |
           <a href="/" className="mr-2 inline-flex min-h-11 items-center gap-2 text-lg font-semibold">
             <BotFace id="manager" size={28} decorative />agent-market
           </a>
-          {under(route.path, "/market") && <MarketSearch route={route} />}
+          {under(route.path, "/market") && <MarketSearch route={route} base="/market" />}
+          {under(route.path, "/divisions") && <MarketSearch route={route} base="/divisions" />}
           <nav aria-label="Main" className="hidden items-center gap-1 sm:flex">
             {NAV.map((n) => <NavLink key={n.href} n={n} cls={cn(link, under(route.path, n.href) && "bg-muted")} on={under(route.path, n.href)} />)}
           </nav>

@@ -32,7 +32,7 @@ export function Page({ route, me }: { route: Route; me: Async<Me | null> }) {
   const id = DETAIL.exec(path)?.[1];
   if (id) return <DetailPage id={id} />;
   const packId = PACK.exec(path)?.[1];
-  if (packId) return <PackDetailPage id={packId} />;
+  if (packId) return <PackDetailPage id={packId} me={me.state === "ready" ? me.data : null} manage={route.params.get("manage") === "1"} />;
   const editId = EDIT.exec(path)?.[1];
   if (editId) return <RequireRole me={me} need="user">{me.state === "ready" && me.data && <BuilderEditPage id={editId} me={me.data} />}</RequireRole>;
   switch (path) {

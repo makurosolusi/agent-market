@@ -92,13 +92,14 @@ describe("build a division", () => {
 describe("browse and manage", () => {
   test("the list page is labelled, offers filters and starts in a loading state", () => {
     const html = renderToStaticMarkup(<PacksPage route={{ path: "/divisions", params: new URLSearchParams() }} />);
-    for (const s of ["Divisions", "Search divisions", "Category", "Sort", `aria-label="Loading agents"`, `href="/build/division"`]) expect(html).toContain(s);
+    for (const s of ["Divisions", "Market sections", "Sort", "All divisions", `aria-label="Loading divisions"`, `href="/build/division"`, "New division", `href="/divisions?category=review"`]) expect(html).toContain(s);
   });
   test("my divisions: status chip, unlist for a listed pack, list for an unlisted one, new-version link, no list toggle once withdrawn", async () => {
     const [p] = parsePackList(await fixture("packs.json")).items;
-    const row = (status: "listed" | "unlisted" | "withdrawn") => renderToStaticMarkup(<PackRow pack={{ ...p!, status }} onList={() => {}} onDelete={() => {}} />);
+    const row = (status: "listed" | "unlisted" | "withdrawn") => renderToStaticMarkup(<PackRow pack={{ ...p!, status, statusBy: "author" }} onList={() => {}} onDelete={() => {}} />);
     expect(row("listed")).toContain("Unlist");
     expect(row("listed")).toContain(`href="/build/division?pack=${encodeURIComponent(p!.id)}"`);
+    expect(row("listed")).toContain("Manage members");
     expect(row("unlisted")).toContain("Unlisted");
     expect(row("withdrawn")).not.toMatch(/>(Un)?[Ll]ist</);
     expect(row("withdrawn")).toContain("Withdrawn");

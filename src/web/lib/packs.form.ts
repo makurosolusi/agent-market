@@ -1,8 +1,9 @@
 import { PACK_MEMBERS_MAX, PACK_NAME_MAX, PACK_PURPOSE_MAX, PACK_RULES_MAX } from "../../contract/contract.pack.ts";
+import type { PackDetail } from "../../contract/contract.pack.ts";
 import type { PublishPackBody } from "./packs.client.ts";
 
-/** A roster entry being built: pinned to `version`, which may be any of `versions` (newest first). */
-export interface DraftMember { id: string; title: string; author: string; version: string; versions: string[] }
+/** A roster entry being built: pinned to `version`, which may be any of `versions` (newest first). `status` and `tools` are known for members loaded from a published pack. */
+export interface DraftMember { id: string; title: string; author: string; version: string; versions: string[]; status?: "ok" | "archived" | "withdrawn"; tools?: string[] }
 export interface PackForm {
   slug: string; version: string; name: string; purpose: string; rules: string; category: string; tags: string; changelog: string;
   members: DraftMember[];
@@ -23,6 +24,26 @@ export const slugFromName = (name: string): string => name.toLowerCase().replace
 export const tagList = (s: string): string[] => [...new Set(s.toLowerCase().split(/[\s,]+/).filter(Boolean))];
 /** Next patch version ("1.2.3" -> "1.2.4"). */
 export const nextPatch = (v: string): string => { const [a = 0, b = 0, c = 0] = v.split("-")[0]!.split(".").map(Number); return `${a}.${b}.${c + 1}`; };
+
+/** The form for a new version of a published pack: its details, the next patch version and its members as the market shows them now. */
+export const formFromPack = (d: PackDetail): PackForm => ({
+  ...emptyPackForm(), slug: d.id.split("/")[1] ?? "", name: d.name, purpose: d.purpose, rules: d.rules, category: d.category, tags: d.tags.join(", "), version: nextPatch(d.latestVersion),
+  members: d.memberList.map((m) => ({ id: m.id, title: m.title, author: m.author, version: m.version, versions: [m.version], status: m.status, tools: m.tools })),
+});
+
+/** Puts `c` where `oldId` was (a replacement keeps the member's place); refused when `c` is already in the roster. */
+export function replaceMember(members: DraftMember[], oldId: string, c: DraftMember): { members: DraftMember[]; error: string | null } {
+  if (members.some((x) => x.id === c.id)) return { members, error: `${c.title} is already in the roster.` };
+  return { members: members.map((x) => (x.id === oldId ? c : x)), error: null };
+}
+
+/** Moves entry `from` to index `to` (drag and drop); returns a new list. */
+export function reorderMember<T>(list: T[], from: number, to: number): T[] {
+  if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) return list;
+  const out = [...list];
+  out.splice(to, 0, out.splice(from, 1)[0]!);
+  return out;
+}
 
 /** Adds `m` to the roster; a duplicate or a 16th member is refused with the reason (roster unchanged). */
 export function addMember(members: DraftMember[], m: DraftMember): { members: DraftMember[]; error: string | null } {
