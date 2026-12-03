@@ -14,7 +14,7 @@ import { DECLINE_ACTION, runTurn } from "./assistant.service.ts";
 import { sseResponse } from "./assistant.stream.ts";
 import { sanitiseForm } from "./assistant.tools.ts";
 import type { BuilderDeps } from "./builder.api.ts";
-import { reserveDraft, utcDay } from "./builder.limits.ts";
+import { reserveMessage, utcDay } from "./builder.limits.ts";
 
 export async function handleAssistant(req: Request, d: BuilderDeps): Promise<Response | null> {
   if (req.method !== "POST" || new URL(req.url).pathname !== "/v1/builder/chat") return null;
@@ -36,7 +36,7 @@ export async function handleAssistant(req: Request, d: BuilderDeps): Promise<Res
   if (countModerationOnDay(d.db, DECLINE_ACTION, p.user.id, day) >= settings.declinesBeforeBlock) {
     return fail(429, "assistant_paused", "The assistant is paused for you until tomorrow because several requests today were outside what it can help with. The manual editor still works.");
   }
-  const slot = reserveDraft(d.db, d.builder, p.user.id, day, settings.dailyMessagesPerUser);
+  const slot = reserveMessage(d.db, d.builder, p.user.id, day, settings.dailyMessagesPerUser);
   if (!slot.ok) {
     return slot.reason === "user"
       ? fail(429, "message_limit", `Daily assistant limit reached (${settings.dailyMessagesPerUser} messages); try again tomorrow or use the manual editor`)

@@ -25,7 +25,7 @@ const env = () => loadBuilderConfig({ ANTHROPIC_API_KEY: "sk-test-secret" })!;
 const chat = async (body: unknown, signal?: AbortSignal) =>
   (await handleAssistant(new Request(`${ORIGIN}/v1/builder/chat`, { method: "POST", signal, headers: { authorization: `Bearer ${token}` }, body: JSON.stringify(body) }), d))!;
 const say1 = (text = SECRET_TEXT) => ({ messages: [{ role: "user", content: text }] });
-const used = () => (d.db.query("SELECT drafts FROM builder_usage WHERE user_id = ?").get(userId) as { drafts: number } | null)?.drafts ?? 0;
+const used = () => (d.db.query("SELECT messages FROM assistant_usage WHERE user_id = ?").get(userId) as { messages: number } | null)?.messages ?? 0;
 const declines = () => d.db.query("SELECT actor_id, action, target_id, reason, created_at FROM moderation_log WHERE action = 'assistant.decline'").all() as Record<string, unknown>[];
 
 beforeEach(() => {
@@ -172,8 +172,18 @@ describe("caps and failures", () => {
   });
 
   test("default cap is 60 messages", async () => {
-    d.db.query("INSERT INTO builder_usage (user_id, day, drafts) VALUES (?, '2026-07-01', 60)").run(userId);
+    d.db.query("INSERT INTO assistant_usage (user_id, day, messages) VALUES (?, '2026-07-01', 60)").run(userId);
     expect((await (await chat(say1())).json()).error.code).toBe("message_limit");
+  });
+
+  test("assistant messages and AI drafts count separately", async () => {
+    d.db.query("INSERT INTO builder_usage (user_id, day, drafts) VALUES (?, '2026-07-01', 10)").run(userId); // draft cap (10) used up
+    await readEvents(await chat(say1()));
+    expect(used()).toBe(1);
+    expect(d.db.query("SELECT drafts FROM builder_usage WHERE user_id = ?").get(userId)).toEqual({ drafts: 10 });
+    d.db.query("UPDATE assistant_usage SET messages = 59").run();
+    await readEvents(await chat(say1()));
+    expect((await chat(say1())).status).toBe(429); // 60 messages used, drafts untouched
   });
 
   test("a provider error before anything is shown refunds the message and sends an error event", async () => {

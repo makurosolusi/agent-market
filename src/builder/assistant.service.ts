@@ -1,6 +1,6 @@
 /** One assistant turn: up to MAX_MODEL_CALLS model calls, running the tools the model asks for and emitting stream events. */
 import type { Database } from "bun:sqlite";
-import { logModeration } from "../db/index.ts";
+import { ASSISTANT_DECLINE, logModeration } from "../db/index.ts";
 import type { AssistantSettings } from "../settings/assistant.settings.ts";
 import type { BotForm } from "../web/lib/builder.form.ts";
 import { prepareHistory, withDraft, type Block, type Msg } from "./assistant.history.ts";
@@ -8,12 +8,12 @@ import { callModel } from "./assistant.model.ts";
 import { ASSISTANT_TOOLS, DECLINE_MESSAGE, systemPrompt, TOOL_ASK, TOOL_DECLINE, TOOL_UPDATE, type AssistantMode } from "./assistant.prompt.ts";
 import type { Emit } from "./assistant.stream.ts";
 import { applyPatch, checkForm, declineCategory, parseAsk, proposalMeta, reportForModel, summaryOf } from "./assistant.tools.ts";
-import { costUsd, recordUsage, refundDraft, usedOn, type BuilderConfig } from "./builder.limits.ts";
+import { costUsd, recordUsage, refundMessage, messagesOn, type BuilderConfig } from "./builder.limits.ts";
 import { ModelError, type FetchLike } from "./builder.service.ts";
 
 /** Model calls per user message (plan decision 8). */
 export const MAX_MODEL_CALLS = 5;
-export const DECLINE_ACTION = "assistant.decline";
+export const DECLINE_ACTION = ASSISTANT_DECLINE;
 
 export interface Turn {
   cfg: BuilderConfig;
@@ -85,12 +85,12 @@ export async function runTurn(t: Turn, emit: Emit): Promise<void> {
     }
   } catch (e) {
     if (t.signal.aborted) return;
-    if (!served) refundDraft(t.db, t.userId, t.day);
+    if (!served) refundMessage(t.db, t.userId, t.day);
     const reason = e instanceof ModelError ? e.reason : "The assistant hit an unexpected problem; try again";
     console.error(`assistant: turn for user ${t.userId} failed: ${(e as Error).message.split(t.cfg.apiKey).join("***")}`);
     emit("error", { code: "model_error", message: reason, retry: true });
     return;
   }
   if (out.at(-1)?.role === "user") out.pop(); // call limit reached: the unanswered tool call gets a stub result next turn
-  emit("done", { messages: out, turnsLeft: Math.max(0, t.settings.dailyMessagesPerUser - usedOn(t.db, t.userId, t.day)) });
+  emit("done", { messages: out, turnsLeft: Math.max(0, t.settings.dailyMessagesPerUser - messagesOn(t.db, t.userId, t.day)) });
 }

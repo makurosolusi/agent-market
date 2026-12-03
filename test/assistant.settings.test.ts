@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { issueToken } from "../src/auth/api.token.ts";
-import { listModerationLog, setRole } from "../src/db/index.ts";
+import { listModerationLog, logModeration, setRole } from "../src/db/index.ts";
 import { ASSISTANT_DEFAULTS, parseAssistantPatch, readAssistantSettings } from "../src/settings/assistant.settings.ts";
 import { setSettings } from "../src/settings/settings.store.ts";
 import { startMarket, type Market } from "./api.fixture.ts";
@@ -48,6 +48,14 @@ describe("/v1/dev/flags/assistant", () => {
     expect(await res.json()).toMatchObject({ settings: { dailyMessagesPerUser: 20, declinesBeforeBlock: 5 }, overridden: ["dailyMessagesPerUser"] });
     const row = listModerationLog(m.db).items[0]!;
     expect([row.action, row.reason]).toEqual(["setting.change", "assistant.dailyMessagesPerUser=20 (cost test)"]);
+  });
+
+  test("the moderation log hides assistant declines unless asked for; the table migration is re-runnable", () => {
+    logModeration(m.db, { actorId: 1, action: "assistant.decline", targetKind: "user", targetId: 1, reason: "off_topic" });
+    logModeration(m.db, { actorId: 1, action: "user.ban", targetKind: "user", targetId: 2 });
+    expect(listModerationLog(m.db).items.map((e) => e.action)).toEqual(["user.ban"]);
+    expect(listModerationLog(m.db, { action: "assistant.decline" }).items.map((e) => e.action)).toEqual(["assistant.decline"]);
+    expect(m.db.query("SELECT COUNT(*) AS n FROM assistant_usage").get()).toEqual({ n: 0 });
   });
 
   test("the chat route is wired into the router (503 builder_disabled without a key, not 404)", async () => {

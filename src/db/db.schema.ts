@@ -347,4 +347,14 @@ export const MIGRATIONS: Migration[] = [
     deleted_from TEXT
   );
   `,
+  // Build-assistant messages per user and day, kept apart from AI drafts (builder_usage.drafts) so each has its own daily cap.
+  // A side table (re-runnable; SQLite has no ADD COLUMN IF NOT EXISTS). Tokens and cost still go to builder_usage.
+  `
+  CREATE TABLE IF NOT EXISTS assistant_usage (
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    day TEXT NOT NULL,
+    messages INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, day)
+  ) WITHOUT ROWID;
+  `,
 ];
