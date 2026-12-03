@@ -28,3 +28,8 @@ export const createAccount = (handle: string, password: string) => sendJson<{ id
 /** Super admin: a one-time link that makes the Google account signing in with it super admin (24 h). */
 export const createClaimLink = () => sendJson<{ url: string; expiresAt: number }>("POST", "/v1/admin/claim").then((r) => r!);
 export const localLogin = (handle: string, password: string) => sendJson("POST", "/auth/local/login", { handle, password });
+
+/** The address to offer as the new Public URL: the browser's origin when it differs from the saved PUBLIC_ORIGIN, else null. */
+export function originMismatch(saved: string | undefined, current: string | undefined): string | null {
+  return saved && current && saved.replace(/\/+$/, "") !== current ? current : null;
+}

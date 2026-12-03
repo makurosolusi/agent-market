@@ -83,3 +83,11 @@ test("loadMe skips /v1/me on /setup (no 503 noise) and asks the API elsewhere", 
     expect(calls.length).toBe(1);
   } finally { globalThis.fetch = real; }
 });
+
+test("Settings shows the Use-this-address notice to a super admin browsing from another origin", () => {
+  const initial = { values: { PUBLIC_ORIGIN: "http://localhost:3000" }, secrets: {}, fromEnv: [] };
+  const html = renderToStaticMarkup(<SettingsForm initial={initial} canEditSignIn current="https://agent-market.test" />);
+  expect(html).toContain("Use https://agent-market.test");
+  expect(renderToStaticMarkup(<SettingsForm initial={initial} current="https://agent-market.test" />)).not.toContain("Use https://agent-market.test");
+  expect(renderToStaticMarkup(<SettingsForm initial={initial} canEditSignIn current="http://localhost:3000" />)).not.toContain("Use http");
+});

@@ -101,6 +101,8 @@ No variable is required. Only what the server needs before the wizard can run be
 
 Everything else is set in the wizard or Settings. Each of those settings can still be pinned by an env var (optional override): a non-empty variable wins over the stored setting, and Settings shows that field as read-only. A deployment that sets `PUBLIC_ORIGIN` counts as set up and skips the wizard. All names are in `.env.example`; Bun loads `.env` automatically.
 
+Behind a reverse proxy, the proxy must set `X-Forwarded-Host` and `X-Forwarded-Proto` (overwrite them, do not append): sign-in starts on the Public URL and compares it with the address the browser used.
+
 | Optional override | Overrides |
 |---|---|
 | `MARKET_DB_PATH` | SQLite file (default `<DATA_DIR>/market.db`). The signing key and uploaded icons live next to it |
