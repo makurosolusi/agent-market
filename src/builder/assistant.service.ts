@@ -47,18 +47,17 @@ export async function runTurn(t: Turn, emit: Emit): Promise<void> {
   const messages = withDraft(prepareHistory(t.history), draftJson(t.form));
   const out: Msg[] = [];
   let form = t.form;
+  let streamed = false; // text deltas went out this turn
   let served = false; // something reached the person, so the message counts even if a later call fails
   const system = systemPrompt(t.mode);
   try {
     for (let call = 0; call < MAX_MODEL_CALLS; call++) {
-      // Text is held until the call ends: a decline must not let the model's own words reach the person.
-      const ans = await callModel(t.cfg, t.fetch, { system, tools: ASSISTANT_TOOLS, messages: [...messages, ...out] }, t.signal, () => {});
+      // Text streams live; if the model then declines, `declined.retract` tells the client to replace the turn's text with the notice.
+      const ans = await callModel(t.cfg, t.fetch, { system, tools: ASSISTANT_TOOLS, messages: [...messages, ...out] }, t.signal, (delta) => { served = streamed = true; emit("text", { delta }); });
       recordUsage(t.db, t.userId, t.day, ans.inputTokens, ans.outputTokens, costUsd(t.cfg, ans.inputTokens, ans.outputTokens));
       if (!ans.content.length) throw new ModelError("model returned an empty answer", "The AI model answered with nothing; try again");
       const declining = ans.content.some((b) => b.type === "tool_use" && b.name === TOOL_DECLINE);
-      const content = declining ? ans.content.filter((b) => b.type !== "text") : ans.content;
-      const said = content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
-      if (said) { served = true; emit("text", { delta: said }); }
+      const content = declining ? ans.content.filter((b) => b.type !== "text") : ans.content; // declined text stays out of the history
       out.push({ role: "assistant", content });
       const uses = content.filter((b) => b.type === "tool_use");
       if (!uses.length) break;
@@ -68,7 +67,7 @@ export async function runTurn(t: Turn, emit: Emit): Promise<void> {
         if (u.name === TOOL_DECLINE) {
           const category = declineCategory(u.input.category);
           logDecline(t, category);
-          emit("declined", { message: DECLINE_MESSAGE });
+          emit("declined", { message: DECLINE_MESSAGE, retract: streamed });
           ended = true;
         } else if (u.name === TOOL_ASK) {
           const ask = parseAsk(u.id, u.input);

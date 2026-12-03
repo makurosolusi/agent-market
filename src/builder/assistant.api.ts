@@ -1,7 +1,7 @@
 /**
  * POST /v1/builder/chat {mode: "create"|"edit", form, messages}: the build assistant's event stream (plan.assistant.md).
  * Refusals before the stream starts are JSON errors (400 bad_field, 401, 429 rate_limited | message_limit | builder_budget | assistant_paused, 503 builder_disabled).
- * Events: text, tool, draft, proposal, ask, declined, error, done (assistant.service.ts); `: ping` every 5 s.
+ * Events: text, tool, draft, proposal, ask, declined {message, retract}, error, done (assistant.service.ts); `: ping` every 5 s.
  * Null for any other path or method.
  */
 import { csrfBlocked, requireAuth } from "../auth/auth.guard.ts";

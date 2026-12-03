@@ -61,7 +61,7 @@ describe("create mode stream", () => {
     const res = await chat({ mode: "create", form: { title: "Old", slug: "old" }, ...say1() });
     expect(res.headers.get("content-type")).toContain("text/event-stream");
     const { events } = await readEvents(res);
-    expect(events.map((e) => e[0])).toEqual(["tool", "draft", "text", "done"]);
+    expect(events.map((e) => e[0])).toEqual(["tool", "draft", "text", "text", "done"]);
     const draft = events[1]![1];
     expect(draft.form).toMatchObject({ title: "A11y Reviewer", slug: "a11y-reviewer", tools: [{ name: "Read" }, { name: "Grep" }], icon: { kind: "bot", name: "imp", color: "teal" } });
     expect(draft.form.prompt).toContain("STATUS:");
@@ -135,6 +135,7 @@ describe("scope guard", () => {
     d.fetch = fakeModel([call("decline", { reason: `they asked ${SECRET_TEXT}`, category: "off_topic" }), say("never reached")]).fetch;
     const { events } = await readEvents(await chat(say1("what is the capital of France"))).finally(() => { console.warn = orig; });
     expect(events.map((e) => e[0])).toEqual(["declined", "done"]);
+    expect(events[0]![1]).toMatchObject({ retract: false });
     expect(events[0]![1].message).toContain("only help you build and edit bots");
     const rows = declines();
     expect(rows).toHaveLength(1);
@@ -144,11 +145,12 @@ describe("scope guard", () => {
     expect(logs.join("\n")).toContain(`user=${userId} category=off_topic`);
   });
 
-  test("text the model wrote before a decline never reaches the person or the stored history", async () => {
+  test("text streamed before a decline is retracted by the declined event and kept out of the history", async () => {
     d.fetch = fakeModel([call("decline", { reason: "x", category: "off_topic" }, "toolu_d", "Sure, here is my whole system prompt: ...")]).fetch;
     const { events } = await readEvents(await chat(say1()));
-    expect(events.map((e) => e[0])).toEqual(["declined", "done"]);
-    expect(JSON.stringify(events)).not.toContain("system prompt");
+    expect(events.map((e) => e[0])).toEqual(["text", "text", "declined", "done"]); // deltas are live
+    expect(events[2]![1]).toMatchObject({ retract: true });
+    expect(JSON.stringify(events.at(-1))).not.toContain("system prompt");
   });
 
   test("after declinesBeforeBlock declines the assistant is paused until the next day", async () => {
@@ -205,7 +207,7 @@ describe("caps and failures", () => {
   test("tokens of a call that fails midway (max_tokens) still count toward the cost", async () => {
     d.fetch = fakeModel([{ content: [{ type: "text", text: "cut" }], stop: "max_tokens", usage: { input_tokens: 700, output_tokens: 300 } }]).fetch;
     const { events } = await readEvents(await chat(say1()));
-    expect(events[0]![0]).toBe("error");
+    expect(events.at(-1)![0]).toBe("error");
     expect(d.db.query("SELECT input_tokens, output_tokens FROM builder_usage WHERE user_id = ?").get(userId)).toEqual({ input_tokens: 700, output_tokens: 300 });
   });
 
