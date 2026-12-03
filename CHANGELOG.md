@@ -4,6 +4,18 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-12-03
+
+### Fixed
+
+- Signing in with Google or GitHub on a market served from its own domain (for example behind Cloudflare or another reverse proxy) no longer fails with "OAuth state mismatch". Sign-in now always starts on the market's Public URL, so the browser comes back to the same address it started from.
+- A sign-in that expired or was started on another address now shows a plain page with a "Back to sign-in" link instead of raw JSON. The server log says why (no sign-in cookie, a different state, or another address).
+
+### Added
+
+- Settings warns a super admin when the Public URL differs from the address in the browser, with a one-click "Use this address" button.
+- The README says which headers a reverse proxy must send (`X-Forwarded-Host` and `X-Forwarded-Proto`).
+
 ## [0.2.0] - 2026-12-03
 
 Build bots by chatting with an assistant, publish whole divisions, and share good-looking links.
