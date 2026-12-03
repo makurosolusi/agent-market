@@ -4,6 +4,15 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.3] - 2026-12-03
+
+### Fixed
+
+- The build assistant no longer fails from the second message with "text content blocks must be non-empty". Every request to the AI is cleaned up before it is sent, empty parts are no longer saved, and a chat already saved in this state works again on the next message.
+- The assistant now says what actually went wrong. A request the AI rejects offers "Start a new chat" (your bot draft is kept); a wrong key, model or billing problem says an admin needs to check the AI settings; only a provider that is down or busy offers Retry.
+- Google sign-in no longer fails with `invalid_grant` when the sign-in page is opened twice (refresh, back button or a retried request). Each Google code is used once, a repeat in the same browser signs you in, and anything else shows a "Try again" page instead of an error.
+- Sign-in pages are no longer cached or prefetched.
+
 ## [0.2.2] - 2026-12-03
 
 ### Fixed
