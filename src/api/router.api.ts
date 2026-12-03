@@ -14,7 +14,7 @@ import { CursorError } from "../db/index.ts";
 import { handleAdmin } from "../publish/admin.api.ts";
 import { handleLifecycle } from "../publish/lifecycle.api.ts";
 import { handleMyAgents } from "../publish/my.agents.api.ts";
-import { packsApi } from "../packs/packs.api.ts";
+import { agentPacksApi, packsApi } from "../packs/packs.api.ts";
 import { handleMyPacks, handlePacks } from "../packs/packs.write.api.ts";
 import { handlePublish } from "../publish/publish.api.ts";
 import { authorApi, feedbackApi, isFeedbackKind } from "../social/feedback.read.api.ts";
@@ -108,6 +108,7 @@ export function createApp(d: AppDeps) {
       if (seg.length === 1) return listAgentsApi(req, d.db);
       const [, author, slug, kind, version, file] = seg as [string, string, string, string?, string?, string?];
       if (seg.length === 4 && isFeedbackKind(kind)) return feedbackApi(req, d.db, author, slug, kind);
+      if (seg.length === 4 && kind === "packs") return agentPacksApi(req, d.db, author, slug);
       if (seg.length === 3) {
         const who = authenticate(req, d.store, now())?.user;
         return agentDetailApi(req, d.db, author, slug, (a) => !!who && (who.id === a.authorId || isAdmin(who)));
@@ -117,7 +118,10 @@ export function createApp(d: AppDeps) {
         if (seg.length === 6 && file === "file") return fileApi(req, d.db, d.store, now(), author, slug, version);
       }
     }
-    if (seg[0] === "packs") return packsApi(req, d.db, seg);
+    if (seg[0] === "packs") {
+      const who = authenticate(req, d.store, now())?.user;
+      return packsApi(req, d.db, seg, (p) => (who && isAdmin(who) ? "admin" : who && who.id === p.authorId ? "owner" : null));
+    }
     if (seg[0] === "categories" && seg.length === 1) return jsonEtag(req, { items: listCategories(d.db) }, CACHE.list);
     if (seg[0] === "featured" && seg.length === 1) return jsonEtag(req, { items: listFeatured(d.db) }, CACHE.list);
     if (seg[0] === "authors" && seg.length === 2) return authorApi(req, d.db, seg[1]!);

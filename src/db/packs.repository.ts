@@ -135,7 +135,7 @@ export function updatePackListing(db: Database, id: number, p: { category?: stri
     .run(p.category ?? null, p.tags ? JSON.stringify(p.tags) : null, nowIso(), id);
 }
 
-export interface PackListOptions { q?: string; category?: string; sort?: PackSort; cursor?: string | null; limit?: number }
+export interface PackListOptions { q?: string; category?: string; /** Only packs whose latest version includes this bot ("author/slug"). */ member?: string; sort?: PackSort; cursor?: string | null; limit?: number }
 
 const SORT_COLUMN: Record<PackSort, string> = { downloads: "p.downloads_total", updated: "p.updated_at" };
 const likeEscape = (s: string) => s.replace(/[\\%_]/g, (c) => `\\${c}`);
@@ -149,6 +149,7 @@ export function listPacks(db: Database, o: PackListOptions = {}): Page<PackRow> 
   // ponytail: LIKE scan over name/purpose; move to an FTS5 table like agents_fts when packs pass a few thousand rows.
   if (o.q) { where.push("(p.name LIKE ? ESCAPE '\\' OR p.purpose LIKE ? ESCAPE '\\')"); args.push(`%${likeEscape(o.q)}%`, `%${likeEscape(o.q)}%`); }
   if (o.category) { where.push("p.category = ?"); args.push(o.category); }
+  if (o.member) { where.push("EXISTS (SELECT 1 FROM pack_versions pv JOIN pack_members pm ON pm.pack_version_id = pv.id WHERE pv.pack_id = p.id AND pv.version = p.latest_version AND pm.member_id = ?)"); args.push(o.member); }
   const c = decodeCursor(o.cursor, 2);
   if (c) { where.push(`(${col} < ? OR (${col} = ? AND p.id < ?))`); args.push(c[0]!, c[0]!, c[1]!); }
   const rows = db.query(`${SELECT} WHERE ${where.join(" AND ")} ORDER BY ${col} DESC, p.id DESC LIMIT ?`).all(...args, limit + 1);

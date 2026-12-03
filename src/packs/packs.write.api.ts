@@ -10,6 +10,7 @@ import { publishPack } from "./pack.publish.service.ts";
 
 const SLUG_MAX = 64;
 const TAGS_MAX = 10;
+const REASON_MAX = 500;
 const STATUSES = ["listed", "unlisted", "removed"] as const satisfies readonly PackStatus[];
 const PACK_PATH = /^\/v1\/packs\/([^/]+)\/([^/]+)$/;
 
@@ -76,17 +77,22 @@ function patchPack(d: PublishDeps, user: User, author: string, slug: string, b: 
   if (listing.category || listing.tags) updatePackListing(d.db, pack.id, listing);
   if (status && status !== pack.status) {
     setPackStatus(d.db, pack.id, status);
-    logModeration(d.db, { actorId: user.id, action: `pack.${status}`, targetKind: "pack", targetId: pack.id });
+    // An admin's reason (shown in the moderation log) is optional on the wire; the web asks for one.
+    const reason = typeof b.reason === "string" && b.reason.trim() ? b.reason.trim().slice(0, REASON_MAX) : null;
+    logModeration(d.db, { actorId: user.id, action: `pack.${status}`, targetKind: "pack", targetId: pack.id, reason });
   }
   return new Response(null, { status: 204 });
 }
 
-/** GET /v1/me/packs: the signed-in author's packs in every status but removed; `withdrawn` tells them a member needs replacing. */
+/** GET /v1/me/packs: the signed-in author's packs in every status but removed; `withdrawn` tells them a member needs replacing, `statusBy` who last changed the status ("admin" blocks the author from relisting). */
 export function handleMyPacks(req: Request, d: Pick<PublishDeps, "db" | "cfg" | "store" | "now">): Response | null {
   if (new URL(req.url).pathname !== "/v1/me/packs") return null;
   if (req.method !== "GET") return fail(405, "method_not_allowed", "Method not allowed");
   const p = requireAuth(req, d.store, d.now());
   if (p instanceof Response) return p;
-  const items = myPacks(d.db, p.user.id).map((x) => ({ ...(x.latestVersion ? toPackSummary(x) : { id: `${x.authorHandle}/${x.slug}` }), status: x.status, withdrawn: x.withdrawn }));
+  const items = myPacks(d.db, p.user.id).map((x) => {
+    const actor = x.status === "listed" ? null : lastPackStatusActor(d.db, x.id);
+    return { ...(x.latestVersion ? toPackSummary(x) : { id: `${x.authorHandle}/${x.slug}` }), status: x.status, withdrawn: x.withdrawn, statusBy: actor !== null && actor !== p.user.id ? "admin" : "author" };
+  });
   return Response.json({ items }, { headers: { "Cache-Control": "private, no-store" } });
 }
