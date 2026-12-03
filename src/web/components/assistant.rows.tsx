@@ -47,8 +47,8 @@ export function AskRow({ item, active, onPick }: { item: Of<"ask">; active: bool
       <p className="text-sm font-medium">{item.question}</p>
       {item.choices.length > 0 && (
         <ul aria-label="Suggested replies" className="flex flex-wrap gap-2">
-          {item.choices.map((c) => (
-            <li key={c}><button type="button" disabled={!active} onClick={() => onPick(c)} className="min-h-11 rounded-full border px-4 text-left text-sm hover:bg-surface-hover disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent">{c}</button></li>
+          {item.choices.map((c, i) => (
+            <li key={`${i}-${c}`}><button type="button" disabled={!active} onClick={() => onPick(c)} className="min-h-11 rounded-full border px-4 text-left text-sm hover:bg-surface-hover disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent">{c}</button></li>
           ))}
         </ul>
       )}

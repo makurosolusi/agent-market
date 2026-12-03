@@ -41,7 +41,7 @@ export function useAssistant({ handle, scope, mode, base }: { handle: string | n
     const next: ChatState = chatReducer(ref.current, action);
     if (next === ref.current) return;
     dispatch(action);
-    void streamChat(requestOf(next, text), (event) => dispatch({ type: "event", event }), c.signal);
+    void streamChat(requestOf(next), (event) => dispatch({ type: "event", event }), c.signal);
   };
   return {
     state, dispatch, restored: init.saved !== null && init.saved.items.length > 0,

@@ -39,7 +39,7 @@ afterEach(() => { globalThis.fetch = realFetch; });
 const turn = async (text = "Review React components for accessibility") => {
   const s = chatReducer(initChat("create", emptyForm()), { type: "send", text });
   const events: AssistEvent[] = [];
-  await streamChat(requestOf(s, text), (e) => events.push(e), undefined);
+  await streamChat(requestOf(s), (e) => events.push(e), undefined);
   return events;
 };
 
@@ -62,8 +62,31 @@ describe("client against the real route", () => {
     expect(s.form.title).toBe("A11y Reviewer");
     expect(s.busy).toBe(false);
     const second: AssistEvent[] = [];
-    await streamChat(requestOf(s, "make it stricter"), (e) => second.push(e));
+    await streamChat(requestOf(chatReducer(s, { type: "send", text: "make it stricter" })), (e) => second.push(e));
     expect(second.at(-1)).toMatchObject({ type: "done" });
+  });
+
+  test("two turns through the route: the server gets the first goal and its own question back (ask_user, then the answer)", async () => {
+    const model = fakeModel([call("ask_user", { question: "How strict should it be?", choices: ["Strict", "Relaxed"] }), say("Strict it is."), say("ok")]);
+    d.fetch = model.fetch;
+    let s = initChat("create", emptyForm());
+    const play = async (text: string) => {
+      s = chatReducer(s, { type: "send", text });
+      await streamChat(requestOf(s), (event) => { s = chatReducer(s, { type: "event", event }); });
+    };
+    await play("Review React components for accessibility");
+    expect(s.items.some((i) => i.kind === "ask")).toBe(true);
+    await play("Strict");
+    await play("Thanks");
+    expect(s.busy).toBe(false);
+    const sent = model.seen[1]!.body.messages as { role: string; content: unknown }[];
+    expect(JSON.stringify(sent)).toContain("Review React components for accessibility");
+    expect(JSON.stringify(sent)).toContain("How strict should it be?");
+    expect(sent.at(-1)).toMatchObject({ role: "user" });
+    expect(JSON.stringify(sent.at(-1))).toContain("Strict");
+    // third turn still carries turn one and two
+    expect(JSON.stringify(model.seen[2]!.body.messages)).toContain("Strict it is.");
+    expect(JSON.stringify(model.seen[2]!.body.messages)).toContain("Review React components");
   });
 
   test("ask and declined events reach the reducer", async () => {

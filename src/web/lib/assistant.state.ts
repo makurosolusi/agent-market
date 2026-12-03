@@ -4,6 +4,8 @@ import type { BotForm, Finding } from "./builder.form.ts";
 import type { AssistEvent, ChatRequest, HistoryMessage } from "./assistant.client.ts";
 
 export const UNDO_LIMIT = 10;
+/** Stand-in assistant message when a turn is stopped before any text arrived (history must end with the assistant). */
+export const STOPPED_REPLY = "(Stopped by the user.)";
 /** Messages of model history kept and sent (the server caps at the same number). */
 export const HISTORY_LIMIT = 24;
 export const CHAT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -29,7 +31,12 @@ export interface ChatState {
   /** The bot as it is now (create: the draft; edit: the published form plus accepted proposals). */
   form: BotForm;
   findings: Finding[];
+  /** Model history of the finished turns (what the server last returned, appended to what we sent). */
   history: HistoryMessage[];
+  /** `history` as it was before the latest turn: Regenerate and Retry go back to it. */
+  base: HistoryMessage[];
+  /** What the running turn sends: kept history plus the new user message; the turn's result is appended to it. */
+  turn: HistoryMessage[];
   busy: boolean;
   turnsLeft: number | null;
   /** Form fields the last draft changed (shown highlighted until the next message). */
@@ -48,7 +55,7 @@ export type ChatAction =
   | { type: "clear"; form: BotForm };
 
 export const initChat = (mode: "create" | "edit", form: BotForm): ChatState =>
-  ({ mode, items: [], nextId: 1, form, findings: [], history: [], busy: false, turnsLeft: null, highlight: [], undo: [], contextFrom: null });
+  ({ mode, items: [], nextId: 1, form, findings: [], history: [], base: [], turn: [], busy: false, turnsLeft: null, highlight: [], undo: [], contextFrom: null });
 
 const isPlainUser = (m: HistoryMessage | undefined) =>
   m?.role === "user" && (typeof m.content === "string" || !m.content.some((b) => b.type === "tool_result"));
@@ -61,9 +68,9 @@ export function trimHistory(messages: HistoryMessage[], max = HISTORY_LIMIT): Hi
   return messages.slice(start);
 }
 
-/** The request for sending `text` now (the new message goes after the kept history). */
-export const requestOf = (s: ChatState, text: string): ChatRequest =>
-  ({ mode: s.mode, form: s.form, messages: trimHistory([...s.history, { role: "user", content: text }]) });
+/** The request for the turn `send` just started. */
+export const requestOf = (s: ChatState): ChatRequest => ({ mode: s.mode, form: s.form, messages: s.turn });
+const turnOf = (history: HistoryMessage[], text: string) => trimHistory([...history, { role: "user", content: text }]);
 
 const endStream = (items: ChatItem[]): ChatItem[] => items.map((i) => (i.kind === "assistant" && i.streaming ? { ...i, streaming: false } : i));
 const push = (s: ChatState, item: Omit<ChatItem, "id"> & Record<string, unknown>): ChatState =>
@@ -77,11 +84,11 @@ function send(s: ChatState, text: string, regenerate: boolean): ChatState {
     // Drafts of the discarded reply are rolled back so the card matches the chat again.
     const dropped = s.undo.filter((u) => u.itemId > lastUser);
     const oldest = dropped[0];
-    return { ...s, items: s.items.slice(0, at + 1), busy: true, highlight: [], undo: s.undo.filter((u) => u.itemId < lastUser),
+    return { ...s, items: s.items.slice(0, at + 1), busy: true, history: s.base, turn: turnOf(s.base, text), highlight: [], undo: s.undo.filter((u) => u.itemId < lastUser),
       form: oldest?.form ?? s.form, findings: oldest?.findings ?? s.findings };
   }
   const items = s.items.map((i): ChatItem => i.kind === "ask" && !i.answered ? { ...i, answered: true } : i.kind === "proposal" && i.status === "pending" ? { ...i, status: "rejected" } : i);
-  return { ...push({ ...s, items }, { kind: "user", text }), busy: true, highlight: [] };
+  return { ...push({ ...s, items }, { kind: "user", text }), busy: true, highlight: [], base: s.history, turn: turnOf(s.history, text) };
 }
 
 function onEvent(s: ChatState, e: AssistEvent): ChatState {
@@ -97,17 +104,32 @@ function onEvent(s: ChatState, e: AssistEvent): ChatState {
       const undo = [...s.undo, { itemId: s.nextId, form: s.form, findings: s.findings }].slice(-UNDO_LIMIT);
       return { ...push(s, { kind: "draft", summary: e.summary, changed: e.changed }), form: e.form, findings: e.findings, highlight: e.changed, undo };
     }
-    case "proposal": return push(s, { kind: "proposal", summary: e.summary, changed: e.changed, bump: e.bump, changelog: e.changelog, form: e.form, before: s.form, findings: e.findings, status: "pending" });
+    case "proposal": {
+      // Several update_draft calls in one turn make one proposal (one Accept, one version bump): the later form wins, `before` stays the first.
+      const turnStart = s.items.findLastIndex((i) => i.kind === "user");
+      const at = s.items.findIndex((i, k) => k > turnStart && i.kind === "proposal" && i.status === "pending");
+      const prev = s.items[at];
+      if (prev?.kind === "proposal") {
+        const BUMP_RANK = { patch: 0, minor: 1, major: 2 } as const;
+        const merged: ChatItem = { ...prev, form: e.form, findings: e.findings, changed: [...new Set([...prev.changed, ...e.changed])], summary: e.summary || prev.summary,
+          bump: BUMP_RANK[e.bump] > BUMP_RANK[prev.bump] ? e.bump : prev.bump, changelog: e.changelog || prev.changelog };
+        return { ...s, items: [...endStream(s.items).slice(0, at), merged, ...endStream(s.items).slice(at + 1)] };
+      }
+      return push(s, { kind: "proposal", summary: e.summary, changed: e.changed, bump: e.bump, changelog: e.changelog, form: e.form, before: s.form, findings: e.findings, status: "pending" });
+    }
     case "ask": return push(s, { kind: "ask", askId: e.id, question: e.question, choices: e.choices, allowFree: e.allowFree });
     case "declined": return push(s, { kind: "notice", text: e.message });
     case "error": return { ...push(s, { kind: "error", code: e.code, message: e.message, retry: e.retry }), busy: false };
     case "done": {
-      const kept = trimHistory(e.messages);
+      // The server returns only this turn's new messages; the full history is what we sent plus those.
+      const all = [...s.turn, ...e.messages];
+      const kept = trimHistory(all);
       const users = s.items.filter((i) => i.kind === "user");
       const inContext = kept.filter(isPlainUser).length;
       // ponytail: counts user messages from the end, so a stopped turn inside the window shifts the divider by one; exact mapping needs ids in the history.
-      const contextFrom = kept.length < e.messages.length && inContext > 0 ? (users.at(-inContext)?.id ?? null) : null;
-      return { ...s, items: endStream(s.items), busy: false, history: kept, turnsLeft: e.turnsLeft, contextFrom };
+      // Dropped on this turn or by an earlier trim: fewer user messages remain than the base plus the new one.
+      const contextFrom = inContext < s.base.filter(isPlainUser).length + 1 && inContext > 0 ? (users.at(-inContext)?.id ?? null) : null;
+      return { ...s, items: endStream(s.items), busy: false, history: kept, turn: [], turnsLeft: e.turnsLeft, contextFrom };
     }
   }
 }
@@ -116,7 +138,12 @@ export function chatReducer(s: ChatState, a: ChatAction): ChatState {
   switch (a.type) {
     case "send": return send(s, a.text, a.regenerate === true);
     case "event": return onEvent(s, a.event);
-    case "stop": return { ...s, busy: false, items: endStream(s.items) };
+    case "stop": {
+      // The stopped turn is kept, with what streamed so far as the assistant's reply, so the model sees what the chat shows.
+      if (!s.busy) return s;
+      const partial = s.items.at(-1)?.kind === "assistant" ? (s.items.at(-1) as { text: string }).text : "";
+      return { ...s, busy: false, items: endStream(s.items), history: s.turn.length ? trimHistory([...s.turn, { role: "assistant", content: partial || STOPPED_REPLY }]) : s.history, turn: [] };
+    }
     case "undo": {
       const u = s.undo.at(-1);
       if (!u) return s;
@@ -146,7 +173,7 @@ type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 /** `scope` is "new" for a bot being created, or the bot id ("author/slug") being edited. */
 export const chatKey = (handle: string, scope: string) => `${KEY}:${handle}:${scope}`;
 
-interface Saved { items: ChatItem[]; nextId: number; form: BotForm; findings: Finding[]; history: HistoryMessage[]; turnsLeft: number | null; contextFrom: number | null; savedAt: number }
+interface Saved { items: ChatItem[]; nextId: number; form: BotForm; findings: Finding[]; history: HistoryMessage[]; base?: HistoryMessage[]; turnsLeft: number | null; contextFrom: number | null; savedAt: number }
 
 /** Saved chat, or null when there is none, it is corrupt, or it is older than 30 days (an expired one is deleted). */
 export function loadChat(s: Store | undefined, handle: string, scope: string, now = Date.now()): (Saved) | null {
@@ -163,13 +190,13 @@ export function loadChat(s: Store | undefined, handle: string, scope: string, no
 
 /** Chat state from a saved chat; edit mode keeps the freshly loaded published form, not the one saved with the chat. */
 export const restoreChat = (mode: "create" | "edit", v: Saved, form?: BotForm): ChatState => ({
-  ...initChat(mode, form ?? v.form), items: endStream(v.items), nextId: v.nextId, findings: form ? [] : v.findings, history: v.history, turnsLeft: v.turnsLeft, contextFrom: v.contextFrom,
+  ...initChat(mode, form ?? v.form), items: endStream(v.items), nextId: v.nextId, findings: form ? [] : v.findings, history: v.history, base: v.base ?? v.history, turnsLeft: v.turnsLeft, contextFrom: v.contextFrom,
 });
 
 /** Saves the chat; nothing is stored for an empty one. Storage errors (quota, private mode) are ignored: the chat just won't resume. */
 export function saveChat(s: Store | undefined, handle: string, scope: string, c: ChatState, now = Date.now()) {
   if (!c.items.length) return;
-  const v: Saved = { items: c.items.slice(-SAVED_ITEMS_MAX), nextId: c.nextId, form: c.form, findings: c.findings, history: c.history, turnsLeft: c.turnsLeft, contextFrom: c.contextFrom, savedAt: now };
+  const v: Saved = { items: c.items.slice(-SAVED_ITEMS_MAX), nextId: c.nextId, form: c.form, findings: c.findings, history: c.history, base: c.base, turnsLeft: c.turnsLeft, contextFrom: c.contextFrom, savedAt: now };
   try { s?.setItem(chatKey(handle, scope), JSON.stringify(v)); } catch (e) { console.warn(`could not save the assistant chat for ${scope}`, e); }
 }
 export const clearChat = (s: Store | undefined, handle: string, scope: string) => s?.removeItem(chatKey(handle, scope));

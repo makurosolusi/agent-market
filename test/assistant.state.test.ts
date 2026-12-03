@@ -23,7 +23,7 @@ describe("chat reducer: one case per server event", () => {
     expect(s.busy).toBe(true);
     expect(s.items.map((i) => i.kind)).toEqual(["user", "assistant"]);
     expect(s.items[1]).toMatchObject({ text: "Sure, on it.", streaming: true });
-    const d = run(s, ev({ type: "done", messages: [{ role: "user", content: "Review PRs" }, { role: "assistant", content: "Sure, on it." }], turnsLeft: 41 }));
+    const d = run(s, ev({ type: "done", messages: [{ role: "assistant", content: "Sure, on it." }], turnsLeft: 41 }));
     expect(d.busy).toBe(false);
     expect(d.items[1]).toMatchObject({ streaming: false });
     expect(d.turnsLeft).toBe(41);
@@ -107,14 +107,59 @@ describe("chat reducer: one case per server event", () => {
   });
 
   test("done trims long history to a plain user message and marks where the assistant's memory starts", () => {
-    const msgs: HistoryMessage[] = [];
-    for (let i = 0; i < 20; i++) msgs.push({ role: "user", content: `u${i}` }, { role: "assistant", content: `a${i}` });
     let s = fresh();
-    for (let i = 0; i < 20; i++) s = run(s, { type: "send", text: `u${i}` });
-    const d = run(s, ev({ type: "done", messages: msgs, turnsLeft: null }));
-    expect(d.history).toHaveLength(24);
-    expect(d.history[0]).toEqual({ role: "user", content: "u8" });
-    expect(d.contextFrom).toBe(d.items.filter((i) => i.kind === "user")[8]!.id);
+    for (let i = 0; i < 20; i++) s = run(s, { type: "send", text: `u${i}` }, ev({ type: "done", messages: [{ role: "assistant", content: `a${i}` }], turnsLeft: null }));
+    expect(s.history).toHaveLength(24);
+    expect(s.history[0]).toEqual({ role: "user", content: "u8" });
+    expect(s.contextFrom).toBe(s.items.filter((i) => i.kind === "user")[8]!.id);
+  });
+});
+
+describe("history across turns", () => {
+  const reply = (t: string): AssistEvent => ({ type: "done", messages: [{ role: "assistant", content: t }], turnsLeft: 5 });
+
+  test("done appends the turn's new messages to what was sent, so the next request carries the whole conversation", () => {
+    let s = run(fresh(), { type: "send", text: "goal" }, ev(reply("what tone?")));
+    expect(s.history).toEqual([{ role: "user", content: "goal" }, { role: "assistant", content: "what tone?" }]);
+    s = run(s, { type: "send", text: "strict" });
+    expect(requestOf(s).messages.map((m) => m.content)).toEqual(["goal", "what tone?", "strict"]);
+  });
+
+  test("regenerate goes back to the history before the discarded turn", () => {
+    let s = run(fresh(), { type: "send", text: "one" }, ev(reply("A1")), { type: "send", text: "two" }, ev(reply("A2")));
+    s = run(s, { type: "send", text: "two", regenerate: true });
+    expect(requestOf(s).messages.map((m) => m.content)).toEqual(["one", "A1", "two"]);
+    s = run(s, ev(reply("A2b")));
+    expect(s.history.map((m) => m.content)).toEqual(["one", "A1", "two", "A2b"]);
+  });
+
+  test("retry after an error resends the same turn without duplicating the user message", () => {
+    let s = run(fresh(), { type: "send", text: "one" }, ev({ type: "error", code: "network", message: "x", retry: true }));
+    s = run(s, { type: "send", text: "one", regenerate: true });
+    expect(requestOf(s).messages).toEqual([{ role: "user", content: "one" }]);
+  });
+
+  test("stop records the turn: the user message and what streamed, so history matches the chat; regenerate can still undo it", () => {
+    let s = run(fresh(), { type: "send", text: "one" }, ev(reply("A1")), { type: "send", text: "two" }, ev({ type: "text", delta: "part" }), { type: "stop" });
+    expect(s.history.map((m) => m.content)).toEqual(["one", "A1", "two", "part"]);
+    expect(s.history.at(-1)!.role).toBe("assistant");
+    const noText = run(fresh(), { type: "send", text: "x" }, { type: "stop" });
+    expect(noText.history.map((m) => m.role)).toEqual(["user", "assistant"]);
+    s = run(s, { type: "send", text: "two", regenerate: true });
+    expect(requestOf(s).messages.map((m) => m.content)).toEqual(["one", "A1", "two"]);
+    expect(run(fresh(), { type: "stop" }).history).toEqual([]);
+  });
+
+  test("several proposals in one edit turn become one: the later form, the first before, the biggest bump, the union of fields", () => {
+    const prop = (does: string, changed: string[], bump: "patch" | "minor" | "major"): AssistEvent =>
+      ({ type: "proposal", form: form("Base", { does }), changed, summary: does, bump, changelog: `c-${does}`, findings: [] });
+    const s = run(initChat("edit", form("Base")), { type: "send", text: "x" }, ev(prop("One", ["does"], "minor")), ev({ type: "tool", name: "update_draft", label: "x" }), ev(prop("Two", ["does", "tags"], "patch")));
+    const ps = s.items.filter((i) => i.kind === "proposal");
+    expect(ps).toHaveLength(1);
+    expect(ps[0]).toMatchObject({ form: { does: "Two" }, before: { does: "" }, bump: "minor", changed: ["does", "tags"], changelog: "c-Two", summary: "Two" });
+    // a new turn starts a new proposal
+    const next = run(s, { type: "send", text: "y" }, ev(prop("Three", ["does"], "patch")));
+    expect(next.items.filter((i) => i.kind === "proposal")).toHaveLength(2);
   });
 });
 
@@ -140,8 +185,8 @@ describe("history trim", () => {
   });
 
   test("requestOf sends mode, the form and the new message after the history", () => {
-    const s = { ...initChat("edit", form("Bot")), history: [{ role: "user", content: "a" }, { role: "assistant", content: "b" }] as HistoryMessage[] };
-    const r = requestOf(s, "c");
+    const s = run({ ...initChat("edit", form("Bot")), history: [{ role: "user", content: "a" }, { role: "assistant", content: "b" }] as HistoryMessage[] }, { type: "send", text: "c" });
+    const r = requestOf(s);
     expect(r).toMatchObject({ mode: "edit", form: { title: "Bot" } });
     expect("id" in r).toBe(false);
     expect(r.messages.at(-1)).toEqual({ role: "user", content: "c" });
