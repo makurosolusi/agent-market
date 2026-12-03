@@ -127,7 +127,7 @@ describe("one product", () => {
     const bar = (lines: string[]) => renderToStaticMarkup(<SaveBar lines={lines} version="1.0.1" onVersion={() => {}} versionError={null} problem={null} busy={false} onSave={() => {}} onDiscard={() => {}} />);
     expect(bar([])).toMatch(/<button[^>]*\sdisabled=""[^>]*>[^<]*<svg[\s\S]*?Save changes/);
     const two = bar(["Added Bot 4", "Removed Bot 2"]);
-    expect(two).toContain("2 unsaved changes");
+    expect(two.replace(/<[^>]+>/g, "")).toContain("2 unsaved changes");
     expect(two).toContain("Added Bot 4");
     expect(two).not.toMatch(/<button[^>]*\sdisabled=""[^>]*>[^<]*<svg[\s\S]*?Save changes/);
     expect(two).toMatch(/<details[\s\S]*value="1\.0\.1"/);

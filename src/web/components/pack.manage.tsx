@@ -49,7 +49,7 @@ export function ManageMembers({ me, pack, onSaved, onDiscard }: { me: Me; pack: 
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 pb-24">
       <p className="text-sm text-muted-foreground">Add, remove, reorder or replace bots. Nothing changes for anyone until you save; people who already hired this division keep what they hired.</p>
       <MembersEditor members={members} onChange={setMembers} error={lines.length > 0 ? findings.find((f) => f.field === "members")?.message : null} />
       <SaveBar lines={lines} version={version} onVersion={setVersion} versionError={versionError ?? findings.find((f) => f.field === "version")?.message ?? null}
