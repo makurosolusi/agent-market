@@ -28,3 +28,9 @@ export function listModerationLog(db: Database, o: { cursor?: string | null; lim
   ).all(c ? Number(c[0]) : Number.MAX_SAFE_INTEGER, limit + 1) as ModerationEntry[];
   return toPage(rows, limit, (r) => [r.id]);
 }
+
+/** Who made the latest status change (list, unlist, remove) on a pack, or null when none is logged. */
+export function lastPackStatusActor(db: Database, packId: number): number | null {
+  const r = db.query("SELECT actor_id AS a FROM moderation_log WHERE target_kind = 'pack' AND target_id = ? AND action IN ('pack.listed','pack.unlisted','pack.removed') ORDER BY id DESC LIMIT 1").get(packId) as { a: number | null } | null;
+  return r?.a ?? null;
+}

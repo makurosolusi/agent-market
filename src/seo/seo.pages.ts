@@ -1,6 +1,7 @@
 /** Which meta each web route gets. Adding a page kind (a pack, a division) is one entry in PAGES. */
 import type { Database } from "bun:sqlite";
 import { botMeta } from "./seo.bot.ts";
+import { packMeta } from "./seo.pack.ts";
 import { clip, pageTitle } from "./seo.title.ts";
 import type { PageMeta, Site } from "./seo.html.ts";
 
@@ -44,6 +45,8 @@ const PAGES: [RegExp, Resolver][] = [
   [/^\/$/, home],
   [/^\/market$/, market],
   [/^\/market\/([^/]+)\/([^/]+)$/, (m, c) => botMeta(c.db, c.site, decodeURIComponent(m[1]!), decodeURIComponent(m[2]!))],
+  [/^\/divisions$/, (_m, c) => ({ title: pageTitle("Divisions", c.site.name), description: `Divisions: ready-made teams of Claude Code agents on ${c.site.name}, hired together with one command.`, path: "/divisions", share: share(c, "Divisions") })],
+  [/^\/divisions\/([^/]+)\/([^/]+)$/, (m, c) => packMeta(c.db, c.site, decodeURIComponent(m[1]!), decodeURIComponent(m[2]!))],
   [/^\/about$/, (_m, c) => ({ title: pageTitle("About", c.site.name), description: ABOUT, path: "/about", share: share(c, c.site.name) })],
   [/^\/faces$/, (_m, c) => ({ title: pageTitle("Bot faces", c.site.name), description: `The ${c.site.name} bot faces: pick one as the icon of your agent.`, path: "/faces", share: share(c, "Bot faces") })],
 ];

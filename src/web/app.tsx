@@ -12,6 +12,9 @@ import { DetailPage } from "@/pages/detail.page.tsx";
 import { AboutPage } from "@/pages/about.page.tsx";
 import { FacesPage } from "@/pages/faces.page.tsx";
 import { BuilderPage } from "@/pages/builder.page.tsx";
+import { PacksPage } from "@/pages/packs.page.tsx";
+import { PackDetailPage } from "@/pages/pack.detail.page.tsx";
+import { PackBuildPage } from "@/pages/pack.build.page.tsx";
 import { BuilderEditPage } from "@/pages/builder.edit.page.tsx";
 import { AdminPage } from "@/pages/admin/admin.page.tsx";
 import { DevPage } from "@/pages/dev/dev.page.tsx";
@@ -21,6 +24,7 @@ import { SetupPage } from "@/pages/setup.page.tsx";
 import "./index.css";
 
 const DETAIL = /^\/market\/([^/]+\/[^/]+)$/;
+const PACK = /^\/divisions\/([^/]+\/[^/]+)$/;
 const EDIT = /^\/build\/([^/]+\/[^/]+)$/;
 
 /** The page for a path. Guarded areas go through RequireRole; the API enforces the same roles on every call. */
@@ -28,11 +32,15 @@ export function Page({ route, me }: { route: Route; me: Async<Me | null> }) {
   const { path } = route;
   const id = DETAIL.exec(path)?.[1];
   if (id) return <DetailPage id={id} />;
+  const packId = PACK.exec(path)?.[1];
+  if (packId) return <PackDetailPage id={packId} me={me.state === "ready" ? me.data : me.state === "loading" ? undefined : null} manage={route.params.get("manage") === "1"} />;
   const editId = EDIT.exec(path)?.[1];
   if (editId) return <RequireRole me={me} need="user">{me.state === "ready" && me.data && <BuilderEditPage id={editId} me={me.data} />}</RequireRole>;
   switch (path) {
     case "/": return <LandingPage signedIn={me.state === "ready" && me.data !== null} />;
     case "/market": return <MarketPage route={route} />;
+    case "/divisions": return <PacksPage route={route} />;
+    case "/build/division": return <RequireRole me={me} need="user">{me.state === "ready" && me.data && <PackBuildPage me={me.data} packId={route.params.get("pack")} />}</RequireRole>;
     case "/bots": // renamed; useRoute rewrites the URL to /faces
     case "/faces": return <FacesPage />;
     case "/about": return <AboutPage />;

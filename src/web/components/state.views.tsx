@@ -4,9 +4,9 @@ import { Icons } from "@/lib/icons.ts";
 import type { LucideIcon } from "lucide-react";
 
 /** Skeleton cards while a list loads. */
-export function LoadingGrid({ count = 6 }: { count?: number }) {
+export function LoadingGrid({ count = 6, label = "Loading agents" }: { count?: number; label?: string }) {
   return (
-    <ul role="status" aria-label="Loading agents" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    <ul role="status" aria-label={label} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {Array.from({ length: count }, (_, i) => <li key={i} className="h-40 animate-pulse rounded-xl border bg-muted" />)}
     </ul>
   );

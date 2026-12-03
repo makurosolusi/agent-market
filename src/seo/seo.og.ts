@@ -5,6 +5,7 @@ import { ipKey, type RateLimiter } from "../auth/rate.limit.ts";
 import { findAgent } from "../api/agents.api.ts";
 import { withEtag } from "../api/api.errors.ts";
 import { botCard, cardKey } from "./seo.bot.ts";
+import { findPublicPack, packCard, packKey } from "./seo.pack.ts";
 import { cardSvg, type OgCard } from "./seo.og.card.ts";
 import type { Site } from "./seo.html.ts";
 import { svgToPng } from "./seo.png.ts";
@@ -25,7 +26,7 @@ const MAX_CACHE_BYTES = 32 * 1024 * 1024;
 const IMMUTABLE = "public, max-age=31536000, immutable";
 const REVALIDATE = "public, max-age=300";
 const TOO_MANY = new Response("Too many image renders; retry shortly", { status: 429, headers: { "retry-after": "30" } });
-const FILE = /^\/og\/bots\/([^/]+)\/([^/]+)\.png$/;
+const FILE = /^\/og\/(bots|divisions)\/([^/]+)\/([^/]+)\.png$/;
 
 // Map order is recency: a hit moves the entry to the end, eviction takes from the front until the byte bound holds.
 const cache = new Map<string, Uint8Array<ArrayBuffer>>();
@@ -80,7 +81,14 @@ export async function handleOg(req: Request, d: OgDeps): Promise<Response | null
   const m = FILE.exec(path);
   if (!m) return null;
   let author: string, slug: string;
-  try { [author, slug] = [decodeURIComponent(m[1]!), decodeURIComponent(m[2]!)]; } catch { return new Response("Not found", { status: 404 }); }
+  try { [author, slug] = [decodeURIComponent(m[2]!), decodeURIComponent(m[3]!)]; } catch { return new Response("Not found", { status: 404 }); }
+  if (m[1] === "divisions") {
+    const p = findPublicPack(d.db, author, slug);
+    if (!p) return new Response("Not found", { status: 404 });
+    const pk = packKey(p, d.site.name);
+    const png = await render(`p:${DESIGN}:${p.id}:${pk}`, d, () => packCard(p, d.site.name));
+    return png ? respond(req, png, pk) : TOO_MANY;
+  }
   const a = findAgent(d.db, author, slug);
   if (!a) return new Response("Not found", { status: 404 });
   const key = cardKey(a, d.site.name);

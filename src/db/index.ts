@@ -13,3 +13,4 @@ export * from "./moderation.repository.ts";
 export * from "./auth.repository.ts";
 export * from "./accounts.admin.repository.ts";
 export * from "./lifecycle.repository.ts";
+export * from "./packs.repository.ts";

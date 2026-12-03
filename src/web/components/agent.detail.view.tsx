@@ -6,6 +6,7 @@ import { AgentIcon } from "@/components/agent.icon.tsx";
 import { Rating } from "@/components/rating.tsx";
 import { RiskBadge } from "@/components/risk.badge.tsx";
 import { VersionList } from "@/components/version.list.tsx";
+import { AgentPacks } from "@/components/agent.packs.tsx";
 import { FeedbackSections } from "@/components/feedback.sections.tsx";
 import type { Me } from "@/lib/account.client.ts";
 import { HirePanel } from "@/components/hire.panel.tsx";
@@ -17,6 +18,7 @@ const H2 = "mb-2 text-base font-semibold";
 
 /** Agent detail layout (presentational: data in, markup out). */
 export function AgentDetailView({ agent, extras, marketUrl, me = null, canWrite = true }: { agent: AgentDetail; extras: DetailExtras; marketUrl: string; me?: Me | null; canWrite?: boolean }) {
+  const unavailable = agent.versions.length > 0 && agent.versions.every((v) => v.yanked);
   const [rating, setRating] = useState(agent.rating); // refreshed from the API after a review
   return (
     <article className="grid gap-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_20rem]">
@@ -38,6 +40,10 @@ export function AgentDetailView({ agent, extras, marketUrl, me = null, canWrite 
             </p>
           </div>
         </header>
+
+        {unavailable && (
+          <p role="alert" className="rounded-xl bg-danger-bg p-4 text-sm text-danger">This bot has no available version: every version was yanked, so it cannot be hired.</p>
+        )}
 
         <section aria-labelledby="purpose-h">
           <h2 id="purpose-h" className={H2}>Purpose</h2>
@@ -69,6 +75,8 @@ export function AgentDetailView({ agent, extras, marketUrl, me = null, canWrite 
           )}
         </section>
 
+        <AgentPacks id={agent.id} />
+
         <section aria-labelledby="versions-h">
           <h2 id="versions-h" className={H2}>Versions</h2>
           <VersionList versions={agent.versions} />
@@ -78,7 +86,7 @@ export function AgentDetailView({ agent, extras, marketUrl, me = null, canWrite 
       </div>
 
       <aside className="min-w-0 space-y-4">
-        <HirePanel id={agent.id} marketUrl={marketUrl} />
+        {!unavailable && <HirePanel id={agent.id} marketUrl={marketUrl} />}
         <ReportButton kind="agent" target={agent.id} label="Report this agent" />
         {extras.hirers.length > 0 && (
           <section aria-labelledby="hirers-h" className="rounded-xl border bg-card p-4">

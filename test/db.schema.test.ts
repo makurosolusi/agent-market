@@ -9,6 +9,12 @@ test("migrations are idempotent and record user_version", () => {
   expect((db.query("PRAGMA user_version").get() as { user_version: number }).user_version).toBe(MIGRATIONS.length);
 });
 
+test("the pack migration can be applied twice and keeps its tables", () => {
+  const db = freshDb();
+  db.run(MIGRATIONS[MIGRATIONS.length - 1] as string);
+  for (const t of ["packs", "pack_versions", "pack_members", "pack_download_seen"]) expect(db.query("SELECT 1 FROM sqlite_master WHERE name = ?").get(t)).not.toBeNull();
+});
+
 test("reopening a file database keeps data and does not re-migrate", async () => {
   const path = `${Bun.env.TMPDIR ?? "/tmp"}/market-${crypto.randomUUID()}.db`;
   const a = openDb(path);

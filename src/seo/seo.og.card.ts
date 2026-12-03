@@ -10,6 +10,8 @@ export interface OgCard {
   /** Handle without the "@". */
   author?: string;
   rating?: { average: number; count: number } | null;
+  /** Extra footer fact after the author, e.g. "3 bots · division". */
+  note?: string;
   /** Face (BOT_IDS name + palette name) or an uploaded PNG as a `data:` URI. */
   icon: { kind: "bot"; id: string; color: string } | { kind: "png"; dataUri: string };
 }
@@ -74,6 +76,7 @@ export function cardSvg(c: OgCard): string {
     foot.push(text([by], x, 548, 28, 0, FG, true));
     x += width(by, 28, true) + 36;
   }
+  if (c.note) foot.push(text([c.note], x, 548, 28, 0, MUTED, false));
   if (c.rating && c.rating.count > 0) {
     const r = `${c.rating.average.toFixed(1)} (${c.rating.count})`;
     foot.push(`<path d="${STAR}" transform="translate(${x} 523) scale(1.25)" fill="#facc15"/>`, text([r], x + 36, 548, 28, 0, MUTED, false));

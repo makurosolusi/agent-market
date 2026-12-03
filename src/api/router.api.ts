@@ -14,6 +14,8 @@ import { CursorError } from "../db/index.ts";
 import { handleAdmin } from "../publish/admin.api.ts";
 import { handleLifecycle } from "../publish/lifecycle.api.ts";
 import { handleMyAgents } from "../publish/my.agents.api.ts";
+import { agentPacksApi, packsApi } from "../packs/packs.api.ts";
+import { handleMyPacks, handlePacks } from "../packs/packs.write.api.ts";
 import { handlePublish } from "../publish/publish.api.ts";
 import { authorApi, feedbackApi, isFeedbackKind } from "../social/feedback.read.api.ts";
 import { handleSocial } from "../social/feedback.write.api.ts";
@@ -81,7 +83,7 @@ export function createApp(d: AppDeps) {
     if (path === "/v1/session" && READ.has(req.method)) return sessionApi(req, d.auth);
     if (isAuthPath(path) || path === "/v1/me" || path.startsWith("/v1/me/")) {
       if (!d.auth) return apiError(503, "auth_disabled", "Sign-in is not configured on this market");
-      return (isAuthPath(path) ? await handleAuth(req, ip, d.auth) : (await handleMe(req, d.auth)) ?? handleMyHires(req, { db: d.db, cfg: d.auth.cfg, store: d.store, now }) ?? handleMyAgents(req, { db: d.db, cfg: d.auth.cfg, store: d.store, now })) ?? notFound("Unknown route");
+      return (isAuthPath(path) ? await handleAuth(req, ip, d.auth) : (await handleMe(req, d.auth)) ?? handleMyHires(req, { db: d.db, cfg: d.auth.cfg, store: d.store, now }) ?? handleMyAgents(req, { db: d.db, cfg: d.auth.cfg, store: d.store, now }) ?? handleMyPacks(req, { db: d.db, cfg: d.auth.cfg, store: d.store, now })) ?? notFound("Unknown route");
     }
     if (path.startsWith("/v1/") && (!READ.has(req.method) || path.startsWith("/v1/admin/") || path.startsWith("/v1/dev/"))) {
       if (!d.auth) return apiError(503, "auth_disabled", "Sign-in is not configured on this market");
@@ -89,7 +91,7 @@ export function createApp(d: AppDeps) {
       const bd = { db: d.db, cfg: pd.cfg, store: d.store, builder: d.builder ?? null, fetch: d.builderFetch ?? ((u: string, i: RequestInit) => fetch(u, i)), limiter: d.builderLimiter, now };
       const staff = await handleStaffApi(req, { db: d.db, cfg: pd.cfg, store: d.store, now, signer: d.signer, env, onChange: d.onSettingsChange });
       if (staff) return staff;
-      const res = (await handlePublish(req, pd)) ?? (await handleLifecycle(req, pd)) ?? (await handleAdmin(req, pd)) ?? (await handleSocial(req, pd)) ?? (await handleBuilder(req, bd))
+      const res = (await handlePublish(req, pd)) ?? (await handlePacks(req, pd)) ?? (await handleLifecycle(req, pd)) ?? (await handleAdmin(req, pd)) ?? (await handleSocial(req, pd)) ?? (await handleBuilder(req, bd))
         ?? (d.iconsDir ? await handleIcons(req, { cfg: pd.cfg, store: d.store, dir: d.iconsDir, now }) : null);
       if (res) return res;
     }
@@ -106,6 +108,7 @@ export function createApp(d: AppDeps) {
       if (seg.length === 1) return listAgentsApi(req, d.db);
       const [, author, slug, kind, version, file] = seg as [string, string, string, string?, string?, string?];
       if (seg.length === 4 && isFeedbackKind(kind)) return feedbackApi(req, d.db, author, slug, kind);
+      if (seg.length === 4 && kind === "packs") return agentPacksApi(req, d.db, author, slug);
       if (seg.length === 3) {
         const who = authenticate(req, d.store, now())?.user;
         return agentDetailApi(req, d.db, author, slug, (a) => !!who && (who.id === a.authorId || isAdmin(who)));
@@ -114,6 +117,10 @@ export function createApp(d: AppDeps) {
         if (seg.length === 5) return manifestApi(req, d.db, author, slug, version);
         if (seg.length === 6 && file === "file") return fileApi(req, d.db, d.store, now(), author, slug, version);
       }
+    }
+    if (seg[0] === "packs") {
+      const who = authenticate(req, d.store, now())?.user;
+      return packsApi(req, d.db, seg, (p) => (who && isAdmin(who) ? "admin" : who && who.id === p.authorId ? "owner" : null));
     }
     if (seg[0] === "categories" && seg.length === 1) return jsonEtag(req, { items: listCategories(d.db) }, CACHE.list);
     if (seg[0] === "featured" && seg.length === 1) return jsonEtag(req, { items: listFeatured(d.db) }, CACHE.list);

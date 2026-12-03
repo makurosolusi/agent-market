@@ -19,6 +19,8 @@ export function pathHref(path: string, params: Record<string, string | undefined
 
 /** Link to an agent's detail page. `id` is "author/slug". */
 export const agentHref = (id: string) => `/market/${id}`;
+/** Link to a division pack's detail page. `id` is "author/slug". */
+export const packHref = (id: string) => `/divisions/${id}`;
 
 /** Old hash-router links ("#/agents/a/s", "#/my-agents", "#/?q=x") mapped to their real path; null when `hash` is not one. */
 export function legacyPath(hash: string): string | null {
