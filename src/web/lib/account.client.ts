@@ -46,6 +46,8 @@ const page = (what: string, cursor?: string | null, action?: string) => {
   const qs = [cursor && `cursor=${encodeURIComponent(cursor)}`, action && `action=${encodeURIComponent(action)}`].filter(Boolean).join("&");
   return `/v1/admin/${what}${qs ? `?${qs}` : ""}`;
 };
+export const listQueue = (c?: string | null) => sendJson<Cursor<QueueItem>>("GET", page("queue", c));
+export const listReports = (c?: string | null) => sendJson<Cursor<ReportItem>>("GET", page("reports", c));
 /** Moderation log page; `action` narrows it to one kind of entry (e.g. "assistant.decline"). */
 export const listLog = (c?: string | null, action?: string) => sendJson<Cursor<LogItem>>("GET", page("moderation-log", c, action));
 export const approveItem = (id: number) => sendJson("POST", `/v1/admin/queue/${id}/approve`);
