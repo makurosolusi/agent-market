@@ -108,8 +108,8 @@ describe("client against the real route", () => {
     await streamChat({ mode: "create", form: emptyForm(), messages: [{ role: "user", content: "" }] }, (e) => bad.push(e)); // 1-4000 characters required
     got.bad_field = bad[0] as never;
     token = null; got.unauthorized = await refusal(); token = valid;
-    d.limiter = { take: () => false } as never; got.rate_limited = await refusal(); d.limiter = undefined;
-    d.db.query("INSERT INTO assistant_usage (user_id, day, messages) VALUES (1, '2026-07-01', 60)").run(); got.message_limit = await refusal();
+    d.assistantLimiter = { take: () => false } as never; got.rate_limited = await refusal(); d.assistantLimiter = undefined;
+    d.db.query("INSERT INTO assistant_usage (user_id, day, messages) VALUES (1, '2026-07-01', 60) ON CONFLICT (user_id, day) DO UPDATE SET messages = 60").run(); got.message_limit = await refusal();
     d.db.query("DELETE FROM assistant_usage").run();
     d.builder = { ...env(), dailyUsdCap: 0 }; got.builder_budget = await refusal(); d.builder = env();
     setSettings(d.db, { "assistant.declinesBeforeBlock": "1" });

@@ -42,13 +42,15 @@ export function DraftRow({ item, canUndo, onUndo }: { item: Of<"draft">; canUndo
 
 /** The assistant's one question with suggested replies (44 px tall); answered ones stay visible but inactive. */
 export function AskRow({ item, active, onPick }: { item: Of<"ask">; active: boolean; onPick: (text: string) => void }) {
+  // Answered: only the question stays; the choices collapse into the user's reply that follows.
+  if (item.answered) return <li className="ml-10 text-sm font-medium text-muted-foreground">{item.question}</li>;
   return (
     <li className="ml-10 space-y-2">
       <p className="text-sm font-medium">{item.question}</p>
       {item.choices.length > 0 && (
         <ul aria-label="Suggested replies" className="flex flex-wrap gap-2">
           {item.choices.map((c, i) => (
-            <li key={`${i}-${c}`}><button type="button" disabled={!active} onClick={() => onPick(c)} className="min-h-11 rounded-full border px-4 text-left text-sm hover:bg-surface-hover disabled:cursor-default disabled:opacity-50 disabled:hover:bg-transparent">{c}</button></li>
+            <li key={`${i}-${c}`}><button type="button" disabled={!active} onClick={() => onPick(c)} className="min-h-11 rounded-full border px-4 text-left text-sm hover:bg-surface-hover disabled:opacity-50">{c}</button></li>
           ))}
         </ul>
       )}

@@ -34,10 +34,10 @@ export function useAssistant({ handle, scope, mode, base }: { handle: string | n
   useEffect(() => { if (handle && !state.busy) saveChat(store(), handle, scope, state); }, [state, handle, scope]);
   useEffect(() => () => ac.current?.abort(), []);
 
-  const run = (text: string, regenerate: boolean) => {
+  const run = (text: string, regenerate: boolean, detail?: string) => {
     ac.current?.abort();
     const c = (ac.current = new AbortController());
-    const action = { type: "send", text, regenerate } as const;
+    const action = { type: "send", text, detail, regenerate } as const;
     const next: ChatState = chatReducer(ref.current, action);
     if (next === ref.current) return;
     dispatch(action);
@@ -45,7 +45,7 @@ export function useAssistant({ handle, scope, mode, base }: { handle: string | n
   };
   return {
     state, dispatch, restored: init.saved !== null && init.saved.items.length > 0,
-    send: (text: string) => !ref.current.busy && run(text, false),
+    send: (text: string, detail?: string) => !ref.current.busy && run(text, false, detail),
     /** Sends the last user message again, dropping the reply (or error) that followed it. */
     regenerate: () => { const t = lastUserText(ref.current); if (t && !ref.current.busy) run(t, true); },
     stop: () => { ac.current?.abort(); dispatch({ type: "stop" }); },

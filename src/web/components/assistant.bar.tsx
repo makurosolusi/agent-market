@@ -11,8 +11,8 @@ export function AssistantBar({ title, edit, blocking, checking, busy, publishing
   onPublish: () => void; onStartOver: () => void; onAdvanced: () => void; onClearChat: () => void;
 }) {
   return (
-    <header className="flex items-center gap-2">
-      <h1 className="min-w-0 flex-1 truncate text-lg font-semibold">{edit ? `Edit ${title}` : title || "New bot"}</h1>
+    <header className="flex flex-wrap items-center gap-2">
+      <h1 title={edit ? `Edit ${title}` : title || "New bot"} className="min-w-0 flex-1 basis-40 truncate text-lg font-semibold">{edit ? `Edit ${title}` : title || "New bot"}</h1>
       <details className="relative">
         <summary aria-label="Menu" className={`${ghostBtn} list-none [&::-webkit-details-marker]:hidden`}><Icons.more aria-hidden className="size-4" /><span className="sr-only sm:not-sr-only">Menu</span></summary>
         <div className="absolute right-0 z-20 mt-1 w-56 rounded-xl border bg-card p-1 shadow-lg">
@@ -23,7 +23,7 @@ export function AssistantBar({ title, edit, blocking, checking, busy, publishing
       </details>
       {edit
         ? <a href={agentHref(edit.id)} className={ghostBtn}>View in market · v{edit.version}</a>
-        : <button type="button" onClick={onPublish} disabled={!canPublish || busy || publishing || checking || blocking > 0} className={primaryBtn}>
+        : <button type="button" onClick={onPublish} disabled={!canPublish || busy || publishing || checking || blocking > 0} className={`${primaryBtn} whitespace-nowrap`}>
             <Icons.publish aria-hidden className="size-4" />{publishing ? "Publishing…" : blocking ? fixLabel(blocking, "publish") : "Publish"}
           </button>}
     </header>

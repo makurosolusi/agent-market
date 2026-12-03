@@ -2,6 +2,7 @@
 import type { Bump } from "./builder.edit.ts";
 import type { BotForm, Finding } from "./builder.form.ts";
 import type { AssistEvent, ChatRequest, HistoryMessage } from "./assistant.client.ts";
+import { assistantErrorView } from "./assistant.error.ts";
 
 export const UNDO_LIMIT = 10;
 /** Stand-in assistant message when a turn is stopped before any text arrived (history must end with the assistant). */
@@ -15,7 +16,8 @@ const SAVED_ITEMS_MAX = 200;
 
 export type ProposalStatus = "pending" | "accepted" | "rejected";
 export type ChatItem =
-  | { id: number; kind: "user"; text: string }
+  /** `detail`: extra text only the model gets (e.g. the checker's raw finding); the bubble shows `text`. */
+  | { id: number; kind: "user"; text: string; detail?: string }
   | { id: number; kind: "assistant"; text: string; streaming?: boolean }
   | { id: number; kind: "tool"; name: string; label: string }
   | { id: number; kind: "draft"; summary: string; changed: string[]; undone?: boolean }
@@ -49,7 +51,7 @@ export interface ChatState {
 }
 
 export type ChatAction =
-  | { type: "send"; text: string; regenerate?: boolean }
+  | { type: "send"; text: string; detail?: string; regenerate?: boolean }
   | { type: "event"; event: AssistEvent }
   | { type: "stop" }
   | { type: "undo" }
@@ -78,19 +80,23 @@ const endStream = (items: ChatItem[]): ChatItem[] => items.map((i) => (i.kind ==
 const push = (s: ChatState, item: Omit<ChatItem, "id"> & Record<string, unknown>): ChatState =>
   ({ ...s, items: [...endStream(s.items), { ...item, id: s.nextId } as ChatItem], nextId: s.nextId + 1 });
 
-function send(s: ChatState, text: string, regenerate: boolean): ChatState {
+/** What the model is sent for a user message: the text, then the hidden detail if there is one. */
+const sentText = (i: { text: string; detail?: string }) => (i.detail ? `${i.text}\n\n${i.detail}` : i.text);
+
+function send(s: ChatState, text: string, detail: string | undefined, regenerate: boolean): ChatState {
   if (regenerate) {
     const at = s.items.findLastIndex((i) => i.kind === "user");
     if (at < 0) return s;
-    const lastUser = s.items[at]!.id;
+    const user = s.items[at] as Extract<ChatItem, { kind: "user" }>;
+    const lastUser = user.id;
     // Drafts of the discarded reply are rolled back so the card matches the chat again.
     const dropped = s.undo.filter((u) => u.itemId > lastUser);
     const oldest = dropped[0];
-    return { ...s, items: s.items.slice(0, at + 1), busy: true, history: s.base, turn: turnOf(s.base, text), highlight: [], undo: s.undo.filter((u) => u.itemId < lastUser),
+    return { ...s, items: s.items.slice(0, at + 1), busy: true, history: s.base, turn: turnOf(s.base, sentText(user)), highlight: [], undo: s.undo.filter((u) => u.itemId < lastUser),
       form: oldest?.form ?? s.form, findings: oldest?.findings ?? s.findings };
   }
   const items = s.items.map((i): ChatItem => i.kind === "ask" && !i.answered ? { ...i, answered: true } : i.kind === "proposal" && i.status === "pending" ? { ...i, status: "rejected" } : i);
-  return { ...push({ ...s, items }, { kind: "user", text }), busy: true, highlight: [], base: s.history, turn: turnOf(s.history, text) };
+  return { ...push({ ...s, items }, { kind: "user", text, ...(detail ? { detail } : {}) }), busy: true, highlight: [], base: s.history, turn: turnOf(s.history, sentText({ text, detail })) };
 }
 
 function onEvent(s: ChatState, e: AssistEvent): ChatState {
@@ -149,7 +155,7 @@ function onEvent(s: ChatState, e: AssistEvent): ChatState {
 
 export function chatReducer(s: ChatState, a: ChatAction): ChatState {
   switch (a.type) {
-    case "send": return send(s, a.text, a.regenerate === true);
+    case "send": return send(s, a.text, a.detail, a.regenerate === true);
     case "event": return onEvent(s, a.event);
     case "stop": {
       // The stopped turn is kept, with what streamed so far as the assistant's reply, so the model sees what the chat shows.
@@ -172,10 +178,10 @@ export function chatReducer(s: ChatState, a: ChatAction): ChatState {
   }
 }
 
-/** Regenerate is offered after a finished reply unless a proposal in it was already accepted and saved. */
+/** Regenerate is offered after a finished reply, unless the reply was a decline or a proposal in it was already accepted and saved. */
 export const canRegenerate = (s: ChatState) => {
   const at = s.items.findLastIndex((i) => i.kind === "user");
-  return !s.busy && at >= 0 && at < s.items.length - 1 && !s.items.slice(at).some((i) => i.kind === "proposal" && i.status === "accepted");
+  return !s.busy && at >= 0 && at < s.items.length - 1 && !s.items.slice(at).some((i) => (i.kind === "proposal" && i.status === "accepted") || i.kind === "notice");
 };
 /** Text of the last user message (what Retry and Regenerate send again). */
 export const lastUserText = (s: ChatState) => (s.items.findLast((i) => i.kind === "user") as { text: string } | undefined)?.text ?? "";
@@ -186,7 +192,7 @@ type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 /** `scope` is "new" for a bot being created, or the bot id ("author/slug") being edited. */
 export const chatKey = (handle: string, scope: string) => `${KEY}:${handle}:${scope}`;
 
-interface Saved { items: ChatItem[]; nextId: number; form: BotForm; findings: Finding[]; history: HistoryMessage[]; base?: HistoryMessage[]; turnsLeft: number | null; contextFrom: number | null; savedAt: number }
+interface Saved { undo?: UndoEntry[]; items: ChatItem[]; nextId: number; form: BotForm; findings: Finding[]; history: HistoryMessage[]; base?: HistoryMessage[]; turnsLeft: number | null; contextFrom: number | null; savedAt: number }
 
 /** Saved chat, or null when there is none, it is corrupt, or it is older than 30 days (an expired one is deleted). */
 export function loadChat(s: Store | undefined, handle: string, scope: string, now = Date.now()): (Saved) | null {
@@ -201,15 +207,26 @@ export function loadChat(s: Store | undefined, handle: string, scope: string, no
   }
 }
 
+/**
+ * A trailing "cap reached / paused / not set up" error is not kept across a reload: the cause may be gone (a raised limit, a new day),
+ * so the composer opens and the server decides on the next send.
+ */
+const withoutBlockingError = (items: ChatItem[]): ChatItem[] => {
+  const last = items.at(-1);
+  if (last?.kind !== "error") return items;
+  const v = assistantErrorView(last.code, last.message, last.retry, false);
+  return v.retry || v.signIn ? items : items.slice(0, -1);
+};
+
 /** Chat state from a saved chat; edit mode keeps the freshly loaded published form, not the one saved with the chat. */
 export const restoreChat = (mode: "create" | "edit", v: Saved, form?: BotForm): ChatState => ({
-  ...initChat(mode, form ?? v.form), items: endStream(v.items), nextId: v.nextId, findings: form ? [] : v.findings, history: v.history, base: v.base ?? v.history, turnsLeft: v.turnsLeft, contextFrom: v.contextFrom,
+  ...initChat(mode, form ?? v.form), items: withoutBlockingError(endStream(v.items)), undo: form ? [] : (v.undo ?? []), nextId: v.nextId, findings: form ? [] : v.findings, history: v.history, base: v.base ?? v.history, turnsLeft: v.turnsLeft, contextFrom: v.contextFrom,
 });
 
 /** Saves the chat; nothing is stored for an empty one. Storage errors (quota, private mode) are ignored: the chat just won't resume. */
 export function saveChat(s: Store | undefined, handle: string, scope: string, c: ChatState, now = Date.now()) {
   if (!c.items.length) return;
-  const v: Saved = { items: c.items.slice(-SAVED_ITEMS_MAX), nextId: c.nextId, form: c.form, findings: c.findings, history: c.history, base: c.base, turnsLeft: c.turnsLeft, contextFrom: c.contextFrom, savedAt: now };
+  const v: Saved = { items: c.items.slice(-SAVED_ITEMS_MAX), nextId: c.nextId, form: c.form, findings: c.findings, undo: c.undo, history: c.history, base: c.base, turnsLeft: c.turnsLeft, contextFrom: c.contextFrom, savedAt: now };
   try { s?.setItem(chatKey(handle, scope), JSON.stringify(v)); } catch (e) { console.warn(`could not save the assistant chat for ${scope}`, e); }
 }
 export const clearChat = (s: Store | undefined, handle: string, scope: string) => s?.removeItem(chatKey(handle, scope));

@@ -15,8 +15,8 @@ export interface ComposerHandle { focus(text?: string): void }
  * Message box: Enter sends, Shift+Enter adds a line, Esc stops a running reply. While a reply runs the send button becomes Stop.
  * `disabledReason` (offline, limit reached, not set up) turns the box off and says why in words.
  */
-export function AssistantComposer({ busy, signedIn, disabledReason, onSend, onStop, ref, placeholder = "Describe the bot you want, or answer the question above" }: {
-  busy: boolean; signedIn: boolean; disabledReason?: string | null; onSend: (text: string) => void; onStop: () => void; ref?: Ref<ComposerHandle>; placeholder?: string;
+export function AssistantComposer({ busy, signedIn, disabledReason, locked, onSend, onStop, ref, placeholder = "Describe your bot" }: {
+  busy: boolean; signedIn: boolean; disabledReason?: string | null; /** Off without a message of its own: the page already says why (offline banner, error row). */ locked?: boolean; onSend: (text: string) => void; onStop: () => void; ref?: Ref<ComposerHandle>; placeholder?: string;
 }) {
   const [text, setText] = useState("");
   const el = useRef<HTMLTextAreaElement>(null);
@@ -29,7 +29,7 @@ export function AssistantComposer({ busy, signedIn, disabledReason, onSend, onSt
       </div>
     );
   }
-  const off = !!disabledReason;
+  const off = !!disabledReason || locked === true;
   const send = () => {
     const t = text.trim();
     if (!t || busy || off) return;
@@ -45,8 +45,8 @@ export function AssistantComposer({ busy, signedIn, disabledReason, onSend, onSt
     <form className="border-t bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" onSubmit={(e) => { e.preventDefault(); send(); }}>
       {off && <p id="composer-off" className="mb-2 text-sm text-muted-foreground">{disabledReason}</p>}
       <div className={cn("flex items-end gap-2 rounded-xl border bg-card p-2 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/40", off && "opacity-60")}>
-        <textarea ref={el} rows={1} value={text} disabled={off} maxLength={MESSAGE_MAX} aria-label="Message to the assistant" aria-describedby={off ? "composer-off" : undefined}
-          placeholder={placeholder} enterKeyHint="send" onKeyDown={key}
+        <textarea ref={el} rows={1} value={text} disabled={off} maxLength={MESSAGE_MAX} aria-label="Message to the assistant" aria-describedby={disabledReason ? "composer-off" : undefined}
+          placeholder={locked ? "Not available right now" : placeholder} enterKeyHint="send" onKeyDown={key}
           onChange={(e) => { setText(e.target.value); e.target.style.height = "auto"; e.target.style.height = `${Math.min(e.target.scrollHeight, MAX_ROWS_PX)}px`; }}
           className="block max-h-48 min-h-11 w-full resize-none bg-transparent px-2 py-2.5 text-base outline-none disabled:cursor-not-allowed sm:text-sm" />
         {busy

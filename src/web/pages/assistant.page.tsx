@@ -71,9 +71,10 @@ function AssistantView({ me, scope, base, agent }: { me: Me | null; scope: strin
   const blocking = blockingCount(findings);
 
   const lastDraft = state.items.findLast((i) => i.kind === "draft")?.id ?? null;
-  const reason = !online ? "You are offline. Your chat is saved on this device; reconnect to keep going." : blockedReason(state, isAdmin(me));
+  // Offline has its banner and a blocked cause has its error row in the chat: the composer just turns off, without saying it a third time.
+  const locked = !online || blockedReason(state, isAdmin(me)) !== null;
 
-  const send = (text: string) => { setSent(true); a.send(text); };
+  const send = (text: string, detail?: string) => { setSent(true); a.send(text, detail); };
   const publish = async () => {
     setPublishing(true); setPubErr(null);
     try { setDone(await publishNew({ slug: state.form.slug, ...listingOf(state.form) }, agentMdOf(state.form))); a.clear(emptyForm()); }
@@ -121,17 +122,19 @@ function AssistantView({ me, scope, base, agent }: { me: Me | null; scope: strin
       <div className="grid min-h-0 flex-1 gap-6 lg:grid-cols-[minmax(0,44rem)_24rem] lg:justify-center">
         <section aria-label="Chat" className={cn("relative min-h-0 flex-col overflow-hidden rounded-xl border bg-card", tab === "chat" ? "flex" : "hidden lg:flex")}>
           {a.restored && !sent && <p className="border-b px-4 py-2 text-xs text-muted-foreground">Picked up where you left off. <button type="button" onClick={clearChat} className="underline">Clear chat</button></p>}
-          <AssistantChat state={state} signedIn={signedIn} admin={isAdmin(me)} offline={!online} canRegenerate={a.canRegenerate} onSend={send} onRetry={a.regenerate} onRegenerate={a.regenerate}
+          <AssistantChat state={state} signedIn={signedIn} admin={isAdmin(me)} offline={!online} canRegenerate={a.canRegenerate} onSend={send} onPrefill={(t) => composer.current?.focus(t)} onRetry={a.regenerate} onRegenerate={a.regenerate}
             onUndo={() => a.dispatch({ type: "undo" })}
             renderProposal={(item) => <ChangeReview item={item} current={version} saving={saving} error={saveErr}
               onAccept={(b, n) => accept(item.id, b, n)} onReject={() => a.dispatch({ type: "proposal", id: item.id, status: "rejected" })} onChange={() => composer.current?.focus("Change: ")} />} />
           {tab === "chat" && lastDraft !== null && lastDraft !== seenDraft && (
-            <button type="button" onClick={() => { setTab("bot"); setSeenDraft(lastDraft); }} className="absolute bottom-24 right-3 inline-flex min-h-11 items-center rounded-full bg-primary px-4 text-sm text-primary-foreground shadow-md lg:hidden">Bot updated · View</button>
+            <div className="flex justify-center border-t p-2 lg:hidden">
+              <button type="button" onClick={() => { setTab("bot"); setSeenDraft(lastDraft); }} className="inline-flex min-h-11 items-center rounded-full bg-primary px-4 text-sm text-primary-foreground shadow-md">Bot updated · View</button>
+            </div>
           )}
-          <AssistantComposer ref={composer} busy={state.busy} signedIn={signedIn} disabledReason={reason} onSend={send} onStop={a.stop}
-            placeholder={mode === "edit" ? "What should change? e.g. make the answers shorter" : undefined} />
+          <AssistantComposer ref={composer} busy={state.busy} signedIn={signedIn} locked={locked} onSend={send} onStop={a.stop}
+            placeholder={mode === "edit" ? "What should change?" : undefined} />
         </section>
-        <aside aria-label="Bot" className={cn("min-h-0 overflow-y-auto", tab === "bot" ? "block" : "hidden lg:block")}>
+        <aside aria-label="Bot" className={cn("min-h-0 overflow-y-auto pb-6", tab === "bot" ? "block" : "hidden lg:block")}>
           <DraftCard form={state.form} findings={findings} highlight={state.highlight} checking={signedIn && checking} canUndo={state.undo.length > 0} busy={state.busy}
             onUndo={() => a.dispatch({ type: "undo" })} onAsk={send} handle={me?.handle ?? "you"} />
         </aside>

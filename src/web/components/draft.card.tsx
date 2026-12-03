@@ -11,6 +11,9 @@ import { cn } from "@/lib/cn.ts";
 
 /** A finding in everyday words: the technical "(line 12)" suffix is left for Show details. */
 export const plainFinding = (f: Finding) => f.message.replace(/\s*\(line \d+\)\s*$/, "");
+/** First sentence, cut to a chat-bubble length. */
+const shortTitle = (m: string) => { const t = m.split(/(?<=[.!?])\s/)[0]!.replace(/[.]$/, ""); return t.length > TITLE_MAX ? `${t.slice(0, TITLE_MAX - 1)}…` : t; };
+const TITLE_MAX = 80;
 const isBlank = (f: BotForm) => !f.title && !f.slug && !f.does;
 
 /** A labelled value on the card; changed ones carry a "Changed" tag as well as a ring, so the colour is never the only cue. */
@@ -25,7 +28,7 @@ function Row({ label, field, hot, children }: { label: string; field: string; ho
 }
 
 /** Plain-language findings with "Ask assistant to fix" next to each; blocking ones first. */
-export function FindingsPanel({ findings, checking, onAsk, disabled }: { findings: Finding[]; checking: boolean; onAsk: (text: string) => void; disabled: boolean }) {
+export function FindingsPanel({ findings, checking, onAsk, disabled }: { findings: Finding[]; checking: boolean; onAsk: (text: string, detail?: string) => void; disabled: boolean }) {
   const sorted = [...findings].sort((a, b) => Number(b.blocking) - Number(a.blocking));
   return (
     <section aria-label="Checks" className="space-y-2">
@@ -37,7 +40,7 @@ export function FindingsPanel({ findings, checking, onAsk, disabled }: { finding
           <li key={i} className={cn("rounded-lg p-2 text-sm", f.blocking ? "bg-danger-bg text-danger" : "bg-warn-bg text-warn")}>
             <p className="flex items-start gap-1.5">{f.blocking ? <Icons.error aria-hidden className="mt-0.5 size-4 shrink-0" /> : <Icons.warning aria-hidden className="mt-0.5 size-4 shrink-0" />}
               <span><span className="font-medium">{f.blocking ? "Must fix: " : "Worth a look: "}</span>{plainFinding(f)}</span></p>
-            <button type="button" disabled={disabled} onClick={() => onAsk(`Please fix this: ${plainFinding(f)}`)} className={cn(btn, "mt-1 min-h-11 border border-current text-sm")}><Icons.assist aria-hidden className="size-4" />Ask assistant to fix</button>
+            <button type="button" disabled={disabled} onClick={() => onAsk(`Please fix: ${shortTitle(plainFinding(f))}`, `Checker detail (${f.field}${f.line ? `, line ${f.line}` : ""}, ${f.blocking ? "must fix" : "review"}): ${f.message}`)} className={cn(btn, "mt-1 min-h-11 border border-current text-sm")}><Icons.assist aria-hidden className="size-4" />Ask assistant to fix</button>
           </li>
         ))}
       </ul>
@@ -47,7 +50,7 @@ export function FindingsPanel({ findings, checking, onAsk, disabled }: { finding
 
 /** The bot as it stands: name, job, what it can do in plain words, checks, and the technical fields behind "Show details". */
 export function BotSummary({ form, findings, highlight, checking, canUndo, busy, onUndo, onAsk }: {
-  form: BotForm; findings: Finding[]; highlight: string[]; checking: boolean; canUndo: boolean; busy: boolean; onUndo: () => void; onAsk: (text: string) => void;
+  form: BotForm; findings: Finding[]; highlight: string[]; checking: boolean; canUndo: boolean; busy: boolean; onUndo: () => void; onAsk: (text: string, detail?: string) => void;
 }) {
   const [details, setDetails] = useState(false);
   if (isBlank(form)) {

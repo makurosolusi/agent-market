@@ -62,14 +62,18 @@ describe("chat states", () => {
     expect(chat(r)).toContain("Filling in the bot…");
   });
 
-  test("a question shows its suggested replies (44 px) and a free-text hint; answered ones are inactive", () => {
+  test("a question shows its suggested replies (44 px) and a free-text hint; answered ones collapse", () => {
     const asked = run(initChat("create", emptyForm()), { type: "send", text: "x" }, ev({ type: "ask", id: "q", question: "How strict?", choices: ["Strict", "Friendly"], allowFree: true }), ev({ type: "done", messages: [], turnsLeft: 9 }));
     const h = chat(asked);
     expect(h).toContain("How strict?");
     expect(h).toContain("min-h-11");
     expect(h).toContain(">Strict</button>");
     expect(h).toContain("Or type your own answer below.");
-    expect(chat(run(asked, { type: "send", text: "Strict" }))).toMatch(/disabled=""[^>]*>Strict/);
+    // once answered the choices collapse into the user's reply: only the question stays
+    const answered = chat(run(asked, { type: "send", text: "Strict" }));
+    expect(answered).toContain("How strict?");
+    expect(answered).not.toContain("Suggested replies");
+    expect(answered).not.toContain("Or type your own answer below.");
   });
 
   test("bot updated row: summary, changed field names, Undo only on the latest change", () => {
