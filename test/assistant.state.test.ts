@@ -139,6 +139,26 @@ describe("history across turns", () => {
     expect(requestOf(s).messages).toEqual([{ role: "user", content: "one" }]);
   });
 
+  test("after an error that is not retried the next message still carries the failed one; retry does not duplicate it", () => {
+    const failed = run(fresh(), { type: "send", text: "one" }, ev({ type: "error", code: "network", message: "x", retry: true }));
+    expect(failed.history.map((m) => m.role)).toEqual(["user", "assistant"]);
+    const next = run(failed, { type: "send", text: "two" });
+    expect(requestOf(next).messages.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
+    expect(requestOf(next).messages[0]).toEqual({ role: "user", content: "one" });
+    expect(requestOf(run(failed, { type: "send", text: "one", regenerate: true })).messages).toEqual([{ role: "user", content: "one" }]);
+  });
+
+  test("declined with retract replaces the text and tool rows streamed this turn; without it the reply stays", () => {
+    const streamed = run(initChat("create", emptyForm()), { type: "send", text: "x" }, ev({ type: "tool", name: "t", label: "Working" }), ev({ type: "text", delta: "Sure, here is the poem" }));
+    const r = run(streamed, ev({ type: "declined", message: "I can only help build bots.", retract: true }), ev({ type: "done", messages: [{ role: "assistant", content: "declined" }], turnsLeft: 4 }));
+    expect(r.items.map((i) => i.kind)).toEqual(["user", "notice"]);
+    expect(JSON.stringify(r.history)).not.toContain("poem");
+    expect(run(streamed, ev({ type: "declined", message: "no" })).items.map((i) => i.kind)).toEqual(["user", "tool", "assistant", "notice"]);
+    // earlier turns are untouched
+    const two = run(r, { type: "send", text: "y" }, ev({ type: "text", delta: "old" }), ev({ type: "declined", message: "no", retract: true }));
+    expect(two.items.map((i) => i.kind)).toEqual(["user", "notice", "user", "notice"]);
+  });
+
   test("stop records the turn: the user message and what streamed, so history matches the chat; regenerate can still undo it", () => {
     let s = run(fresh(), { type: "send", text: "one" }, ev(reply("A1")), { type: "send", text: "two" }, ev({ type: "text", delta: "part" }), { type: "stop" });
     expect(s.history.map((m) => m.content)).toEqual(["one", "A1", "two", "part"]);
@@ -247,7 +267,8 @@ describe("event stream client", () => {
     expect(toEvent("proposal", { form: { title: "T" }, bump: "huge" })).toMatchObject({ bump: "patch", form: { title: "T", tools: [{ name: "Read", reason: "" }] } });
     expect(toEvent("draft", { form: {}, findings: { ok: false, issues: [{ code: "x", message: "Bad slug", field: "name" }], scan: { verdict: "ok", findings: [] }, quality: null } }))
       .toMatchObject({ findings: [{ field: "slug", blocking: true, message: "Bad slug" }] });
-    expect(toEvent("declined", { message: "no" })).toEqual({ type: "declined", message: "no" });
+    expect(toEvent("declined", { message: "no" })).toEqual({ type: "declined", message: "no", retract: false });
+    expect(toEvent("declined", { message: "no", retract: true })).toMatchObject({ retract: true });
     expect(toEvent("future", {})).toBeNull();
   });
 

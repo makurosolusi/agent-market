@@ -5,6 +5,8 @@ import type { AssistEvent, ChatRequest, HistoryMessage } from "./assistant.clien
 
 export const UNDO_LIMIT = 10;
 /** Stand-in assistant message when a turn is stopped before any text arrived (history must end with the assistant). */
+/** Stand-in assistant message for a turn that failed before any text arrived. */
+export const FAILED_REPLY = "(No reply: the request failed.)";
 export const STOPPED_REPLY = "(Stopped by the user.)";
 /** Messages of model history kept and sent (the server caps at the same number). */
 export const HISTORY_LIMIT = 24;
@@ -118,8 +120,19 @@ function onEvent(s: ChatState, e: AssistEvent): ChatState {
       return push(s, { kind: "proposal", summary: e.summary, changed: e.changed, bump: e.bump, changelog: e.changelog, form: e.form, before: s.form, findings: e.findings, status: "pending" });
     }
     case "ask": return push(s, { kind: "ask", askId: e.id, question: e.question, choices: e.choices, allowFree: e.allowFree });
-    case "declined": return push(s, { kind: "notice", text: e.message });
-    case "error": return { ...push(s, { kind: "error", code: e.code, message: e.message, retry: e.retry }), busy: false };
+    case "declined": {
+      // retract: text that already streamed this turn is replaced by the notice (it never reaches the history: only done.messages is appended).
+      const turnStart = s.items.findLastIndex((i) => i.kind === "user");
+      const items = e.retract ? s.items.filter((i, k) => k <= turnStart || (i.kind !== "assistant" && i.kind !== "tool")) : s.items;
+      return push({ ...s, items }, { kind: "notice", text: e.message });
+    }
+    case "error": {
+      // The failed turn stays in the history (user message + a stand-in reply) so the next message continues what the chat shows; Retry rolls back to `base` instead.
+      const last = s.items.at(-1);
+      const partial = last?.kind === "assistant" ? last.text : "";
+      const history = s.turn.length ? trimHistory([...s.turn, { role: "assistant", content: partial || FAILED_REPLY }]) : s.history;
+      return { ...push({ ...s, history, turn: [] }, { kind: "error", code: e.code, message: e.message, retry: e.retry }), busy: false };
+    }
     case "done": {
       // The server returns only this turn's new messages; the full history is what we sent plus those.
       const all = [...s.turn, ...e.messages];

@@ -16,7 +16,7 @@ export type AssistEvent =
   | { type: "ask"; id: string; question: string; choices: string[]; allowFree: boolean }
   | { type: "error"; code: string; message: string; retry: boolean }
   | { type: "done"; messages: HistoryMessage[]; turnsLeft: number | null }
-  | { type: "declined"; message: string };
+  | { type: "declined"; message: string; /** The text already streamed this turn is replaced by the notice. */ retract?: boolean };
 
 /** `messages` ends with the new plain user message (1-4000 characters); earlier ones are the `done.messages` of the last turn, unchanged. */
 export interface ChatRequest { mode: "create" | "edit"; form: BotForm; messages: HistoryMessage[] }
@@ -42,7 +42,7 @@ export function toEvent(type: string, d: Record<string, unknown>): AssistEvent |
     case "ask": return { type, id: str(d.id), question: str(d.question), choices: strs(d.choices).slice(0, 4), allowFree: d.allowFree !== false };
     case "error": return { type, code: str(d.code, "error"), message: str(d.message), retry: d.retry === true };
     case "done": return { type, messages: Array.isArray(d.messages) ? (d.messages as HistoryMessage[]) : [], turnsLeft: typeof d.turnsLeft === "number" ? d.turnsLeft : null };
-    case "declined": return { type, message: str(d.message) };
+    case "declined": return { type, message: str(d.message), retract: d.retract === true };
     default: return null;
   }
 }
