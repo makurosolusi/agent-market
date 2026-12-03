@@ -7,6 +7,7 @@
  */
 import { loadAuthConfig, type AuthConfig } from "../auth/auth.config.ts";
 import { csrfBlocked, requireAuth } from "../auth/auth.guard.ts";
+import { requestOrigin } from "../auth/request.origin.ts";
 import { isAdmin, isSuperAdmin } from "../auth/roles.ts";
 import { createLocalUser, getUserByHandle, logModeration } from "../db/index.ts";
 import { fail, readBody } from "../publish/publish.http.ts";
@@ -28,11 +29,11 @@ export function authCfg(d: SetupDeps): AuthConfig | null {
 }
 
 /** The signed-in admin for a same-origin request, or the 401/403/503 to send. */
-export function adminCaller(req: Request, d: SetupDeps) {
+export function adminCaller(req: Request, d: SetupDeps, ownOrigin = false) {
   const cfg = authCfg(d);
   if (!cfg) return fail(503, "auth_disabled", "Sign-in is not configured on this market");
   const csrf = csrfBlocked(req, cfg);
-  if (csrf) return csrf;
+  if (csrf && !ownOrigin) return csrf;
   const p = requireAuth(req, d.store, d.now());
   if (p instanceof Response) return p;
   return isAdmin(p.user) ? p : fail(403, "forbidden", "Admins only");
@@ -45,13 +46,17 @@ export const adminDenied = (req: Request, d: SetupDeps): Response | null => {
 };
 
 async function putSettings(req: Request, d: SetupDeps): Promise<Response> {
-  const p = adminCaller(req, d);
+  // Escape hatch for a wrong PUBLIC_ORIGIN: the cookie is host-bound (__Host-), so a request whose Origin is the very address it was sent to
+  // may fix PUBLIC_ORIGIN (and only that) even though that address is not the saved origin yet.
+  const ownOrigin = req.headers.get("origin") === requestOrigin(req);
+  const p = adminCaller(req, d, ownOrigin);
   if (p instanceof Response) return p;
   const body = await readBody(req);
   if (body instanceof Response) return body;
   const parsed = parseSettings(body.settings);
   if (!parsed.ok) return fail(400, "bad_field", parsed.message, { field: parsed.field });
   const keys = Object.keys(parsed.values);
+  if (csrfBlocked(req, authCfg(d)!) && (keys.length !== 1 || keys[0] !== "PUBLIC_ORIGIN")) return fail(403, "bad_origin", "Origin header missing or not allowed");
   const locked = keys.find((k) => SIGN_IN_KEYS.includes(k as SettingKey));
   if (locked && !isSuperAdmin(p.user)) return fail(403, "forbidden", "Only a super admin can change sign-in settings", { field: locked });
   d.db.transaction(() => {

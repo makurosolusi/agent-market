@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, test } from "bun:test";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { sha256Hex } from "../src/auth/auth.crypto.ts";
 import { issueToken } from "../src/auth/api.token.ts";
 import { tokenBucket } from "../src/auth/rate.limit.ts";
 import { listModerationLog, openDb, setRole, sqliteAuthStore } from "../src/db/index.ts";
@@ -78,5 +79,28 @@ describe("GET /v1/status", () => {
     } finally {
       m.stop();
     }
+  });
+});
+
+// Last: it writes a setting.change audit row the tests above count.
+describe("fixing a wrong PUBLIC_ORIGIN from the address the admin is on", () => {
+  const OTHER = "https://other.test";
+  // A session cookie (not a Bearer token, which is CSRF-exempt) so the Origin check applies.
+  let rootCookie = "";
+  const sessionCookie = () => {
+    if (rootCookie) return rootCookie;
+    const sid = "sess-root-test-only";
+    d.store.createSession({ idHash: sha256Hex(sid), userId: d.store.upsertUser({ githubId: 901, handle: "root", displayName: "root", avatarUrl: null }).id, expiresAt: Date.now() + 60_000, createdAt: Date.now() });
+    return (rootCookie = `__Host-session=${sid}`);
+  };
+  const from = (settings: Record<string, string>, origin = OTHER) =>
+    handleSetup(new Request(`${OTHER}/v1/admin/settings`, { method: "PUT", headers: { host: "other.test", "x-forwarded-proto": "https", origin, "content-type": "application/json", cookie: sessionCookie() }, body: JSON.stringify({ settings }) }), "127.0.0.1", d).then((r) => r!);
+  test("only PUBLIC_ORIGIN is accepted when the Origin is the request's own address", async () => {
+    expect((await from({ PUBLIC_ORIGIN: OTHER, BUILDER_MODEL: "m9" })).status).toBe(403);
+    expect(getSetting(d.db, "PUBLIC_ORIGIN")).toBe(ORIGIN);
+    expect((await from({ PUBLIC_ORIGIN: "https://evil.example" }, "https://evil.example")).status).toBe(403); // Origin is not where it was sent
+    expect((await from({ PUBLIC_ORIGIN: OTHER })).status).toBe(200);
+    expect(getSetting(d.db, "PUBLIC_ORIGIN")).toBe(OTHER);
+    setSettings(d.db, { PUBLIC_ORIGIN: ORIGIN });
   });
 });

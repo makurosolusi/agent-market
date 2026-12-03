@@ -9,6 +9,7 @@ import { blocked, landing, refusal, safeNext, signIn } from "./auth.signin.ts";
 import { CLAIM_COOKIE, clearCookie, readCookie, SESSION_COOKIE, setCookie, TX_COOKIE } from "./session.cookie.ts";
 import { authenticate, csrfBlocked, errorResponse } from "./auth.guard.ts";
 import { ipKey, type RateLimiter } from "./rate.limit.ts";
+import { requestOrigin, toPublicOrigin } from "./request.origin.ts";
 
 export interface AuthDeps {
   cfg: AuthConfig;
@@ -27,13 +28,22 @@ const TX_TTL_SEC = 600;
 const CLAIM_TTL_SEC = 86_400;
 const jwksByDeps = new WeakMap<AuthDeps, JwksCache>();
 
+/** Browser navigations get a page with a way back to sign-in; API clients keep the JSON error. Logs only the reason and the two origins. */
+function badState(req: Request, d: AuthDeps, reason: "no_cookie" | "state_differs", clear: string): Response {
+  const seen = requestOrigin(req);
+  const why = new URL(seen).host !== new URL(d.cfg.origin).host ? "origin_mismatch" : reason;
+  console.warn(`auth: bad_state (${why}): callback seen on ${seen}, PUBLIC_ORIGIN is ${d.cfg.origin}`);
+  if (!(req.headers.get("accept") ?? "").includes("text/html")) return errorResponse(400, "bad_state", "OAuth state mismatch or missing", { "Set-Cookie": clear });
+  return refusal(400, "Sign-in expired", "Sign-in expired or was started on another address. Try again.", [clear], { href: d.cfg.origin + "/login", label: "Back to sign-in" });
+}
+
 async function googleCallback(req: Request, d: AuthDeps): Promise<Response> {
   const url = new URL(req.url);
   const [state, verifier, nonce, next64] = (readCookie(req, TX_COOKIE) ?? "").split(".");
   const code = url.searchParams.get("code");
   const clear = [clearCookie(TX_COOKIE)];
   if (!state || !verifier || !nonce || !code || url.searchParams.get("state") !== state) {
-    return errorResponse(400, "bad_state", "OAuth state mismatch or missing", { "Set-Cookie": clear[0]! });
+    return badState(req, d, !state || !verifier || !nonce ? "no_cookie" : "state_differs", clear[0]!);
   }
   const provider = oidcProvider(d.cfg);
   let jwks = jwksByDeps.get(d);
@@ -68,6 +78,11 @@ export async function handleAuth(req: Request, ip: string, d: AuthDeps): Promise
 
   if ((path.startsWith("/auth/google/") || path === GOOGLE_CALLBACK_PATH) && !(d.cfg.googleClientId && d.cfg.googleClientSecret)) {
     return errorResponse(503, "google_disabled", "Google sign-in is not configured on this market; an admin can set it up under Settings");
+  }
+  // Login must start on PUBLIC_ORIGIN: the redirect_uri is built from it and the __Host- transaction cookie only exists on the host that set it.
+  if ((path === "/auth/google/login" || path === "/auth/github/login") && req.method === "GET") {
+    const away = toPublicOrigin(req, d.cfg);
+    if (away) return away;
   }
   if (path === "/auth/google/login" && req.method === "GET") {
     const t = { state: randomId(), nonce: randomId(), verifier: randomId() };
@@ -105,7 +120,7 @@ export async function handleAuth(req: Request, ip: string, d: AuthDeps): Promise
     const code = url.searchParams.get("code");
     const clear = [clearCookie(TX_COOKIE)];
     if (!state || !verifier || !code || url.searchParams.get("state") !== state) {
-      return errorResponse(400, "bad_state", "OAuth state mismatch or missing", { "Set-Cookie": clear[0]! });
+      return badState(req, d, !state || !verifier ? "no_cookie" : "state_differs", clear[0]!);
     }
     let profile;
     try {

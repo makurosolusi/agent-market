@@ -27,8 +27,8 @@ const withCookies = (head: [string, string][], cookies: string[]): [string, stri
   [...head, ...cookies.map((c): [string, string] => ["Set-Cookie", c])];
 
 /** Static HTML for refusals a person sees after the provider redirect (banned, deactivated, unverified email). No user input is echoed. */
-export const refusal = (status: number, title: string, text: string, cookies: string[]): Response =>
-  new Response(`<!doctype html><meta charset="utf-8"><title>${title}</title><h1>${title}</h1><p>${text}</p><p><a href="/">Back to the market</a></p>`, {
+export const refusal = (status: number, title: string, text: string, cookies: string[], back = { href: "/", label: "Back to the market" }): Response =>
+  new Response(`<!doctype html><meta charset="utf-8"><title>${title}</title><h1>${title}</h1><p>${text}</p><p><a href="${back.href}">${back.label}</a></p>`, {
     status, headers: withCookies([["Content-Type", "text/html; charset=utf-8"], ["Content-Security-Policy", "default-src 'none'"]], cookies),
   });
 
