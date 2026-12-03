@@ -347,6 +347,20 @@ export const MIGRATIONS: Migration[] = [
     deleted_from TEXT
   );
   `,
+  // Build-assistant messages per user and day, kept apart from AI drafts (builder_usage.drafts) so each has its own daily cap.
+  // A side table (re-runnable; SQLite has no ADD COLUMN IF NOT EXISTS). Tokens and cost still go to builder_usage.
+  `
+  CREATE TABLE IF NOT EXISTS assistant_usage (
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    day TEXT NOT NULL,
+    messages INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, day)
+  ) WITHOUT ROWID;
+  `,
+  // The assistant's daily decline count and the moderation log's action filter read moderation_log by (action, target_id, created_at).
+  `
+  CREATE INDEX IF NOT EXISTS moderation_log_action ON moderation_log (action, target_id, created_at);
+  `,
   // Division packs: a signed roster of agents pinned by version. Additive; the agent tables are untouched.
   // member_id is the signed "author/slug" (lower-case), resolved to the live agent on read so a yank or delete shows as "withdrawn".
   `

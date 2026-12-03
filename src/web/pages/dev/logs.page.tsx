@@ -8,6 +8,7 @@ import { cn } from "@/lib/cn.ts";
 import { EmptyState, ErrorState } from "@/components/state.views.tsx";
 import { getLogs, type LogLine } from "@/pages/admin/staff.client.ts";
 import { INPUT } from "@/pages/admin/staff.layout.tsx";
+import { DeclinesPanel } from "@/pages/dev/declines.panel.tsx";
 import { ConsoleShell } from "@/pages/admin/console.shell.tsx";
 import { Badge, BTN_SM, Modal, SheetHeader, SkeletonRows, toast, type Tone } from "@/pages/admin/console.ui.tsx";
 
@@ -61,14 +62,15 @@ export function LogTable({ lines, onOpen }: { lines: LogLine[]; onOpen: (l: LogL
 
 export function LogsPage({ me }: { me: Me | null }) {
   const [f, setF] = useState<LogFilters>({ level: "", kind: "", q: "", range: "1h" });
+  const [view, setView] = useState<"server" | "declines">("server");
   const [live, setLive] = useState(true);
   const [tick, setTick] = useState(0);
   const [open, setOpen] = useState<LogLine | null>(null);
   useEffect(() => {
-    if (!live) return;
+    if (!live || view !== "server") return;
     const t = setInterval(() => setTick((x) => x + 1), LOG_REFRESH_MS);
     return () => clearInterval(t);
-  }, [live]);
+  }, [live, view]);
   const logs = useAsync(() => getLogs({ level: f.level, kind: f.kind, q: f.q }), `${f.level}|${f.kind}|${f.q}`, tick);
   const [last, setLast] = useState<LogLine[] | null>(null);
   useEffect(() => { if (logs.state === "ready") setLast(logs.data.items); }, [logs]);
@@ -76,9 +78,15 @@ export function LogsPage({ me }: { me: Me | null }) {
   const sel = cn(INPUT, "mt-0 min-h-11 md:min-h-10 w-auto");
   return (
     <ConsoleShell me={me} current="/dev/logs" actions={
-      <button type="button" aria-pressed={!live} onClick={() => setLive((v) => !v)} className={cn(BTN_SM, "min-h-11 md:min-h-10")}>
+      view === "server" && <button type="button" aria-pressed={!live} onClick={() => setLive((v) => !v)} className={cn(BTN_SM, "min-h-11 md:min-h-10")}>
         {live ? <><Pause aria-hidden className="size-4" />Pause live</> : <><Play aria-hidden className="size-4" />Resume live</>}
       </button>}>
+      <div role="group" aria-label="Log view" className="flex gap-1 rounded-lg bg-muted p-1 sm:w-fit">
+        {([["server", "Server log"], ["declines", "Assistant declines"]] as const).map(([id, label]) => (
+          <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)} className={cn("min-h-11 flex-1 rounded-md px-3 text-sm font-medium md:min-h-10", view === id ? "bg-card shadow-sm" : "text-muted-foreground")}>{label}</button>
+        ))}
+      </div>
+      {view === "declines" ? <DeclinesPanel /> : <>
       <div className="flex flex-wrap items-center gap-2">
         <div role="search" className="relative min-w-0 flex-1 basis-56">
           <Icons.search aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -94,6 +102,7 @@ export function LogsPage({ me }: { me: Me | null }) {
       {!lines && logs.state === "loading" && <SkeletonRows rows={8} label="Loading logs" />}
       {logs.state === "error" && <ErrorState message={logs.error.message} onRetry={() => setTick((x) => x + 1)} />}
       {lines && <LogTable lines={inRange(lines, f.range)} onOpen={setOpen} />}
+      </>}
       <Modal open={open !== null} onClose={() => setOpen(null)} label="Log line" side="right" className="overflow-y-auto">
         {open && <>
           <SheetHeader title={`Log line #${open.seq}`} sub={<time dateTime={open.at}>{open.at}</time>} onClose={() => setOpen(null)} />

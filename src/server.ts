@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import index from "./web/index.html";
 import { createApp, fetchHandler } from "./api/router.api.ts";
 import { MONACO_PREFIX, serveMonaco } from "./api/monaco.assets.ts";
+import { ASSISTANT_BURST, ASSISTANT_WINDOW_MS } from "./builder/assistant.api.ts";
 import { loadBuilderConfig } from "./builder/builder.limits.ts";
 import { loadAuthConfig } from "./auth/auth.config.ts";
 import { randomId } from "./auth/auth.crypto.ts";
@@ -65,6 +66,7 @@ const ipSalt = (): string => {
 };
 const authLimiter = tokenBucket(AUTH_BURST, AUTH_WINDOW_MS);
 const builderLimiter = tokenBucket(BUILDER_BURST, AUTH_WINDOW_MS);
+const assistantLimiter = tokenBucket(ASSISTANT_BURST, ASSISTANT_WINDOW_MS);
 
 /** Builds the API from the current settings; called at start and after the wizard or admin saves settings. */
 function buildApi() {
@@ -81,7 +83,7 @@ function buildApi() {
   }
   const app = createApp({
     db, signer, store, auth,
-    builder: loadBuilderConfig(cfg), builderLimiter, iconsDir: join(dataDir, "icons"), env, onSettingsChange: () => rebuild(),
+    builder: loadBuilderConfig(cfg), builderLimiter, assistantLimiter, iconsDir: join(dataDir, "icons"), env, onSettingsChange: () => rebuild(),
     info: { name: cfg.MARKET_NAME || "Agent Market", url: (cfg.PUBLIC_ORIGIN ?? `http://localhost:${env.PORT ?? DEFAULT_PORT}`).replace(/\/+$/, ""), minClientVersion: env.MARKET_MIN_CLIENT_VERSION ?? DEFAULT_MIN_CLIENT_VERSION },
   });
   return fetchHandler(app);

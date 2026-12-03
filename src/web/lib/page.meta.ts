@@ -15,7 +15,7 @@ export function usePageMeta(page: string | null, description?: string): void {
 }
 
 const TITLES: Record<string, string> = {
-  "/": "", "/market": "Browse bots", "/faces": "Bot faces", "/bots": "Bot faces", "/about": "About", "/build": "Build a bot", "/login": "Sign in", "/setup": "Set up",
+  "/": "", "/market": "Browse bots", "/faces": "Bot faces", "/bots": "Bot faces", "/about": "About", "/build": "Build a bot", "/build/advanced": "Build a bot (advanced)", "/build/division": "Build a division", "/login": "Sign in", "/setup": "Set up",
 };
 const AREAS: [RegExp, string][] = [[/^\/profile(\/|$)/, "Your account"], [/^\/admin(\/|$)/, "Admin"], [/^\/dev(\/|$)/, "Developer tools"], [/^\/build\//, "Edit bot"]];
 

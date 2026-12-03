@@ -2,6 +2,7 @@
 import type { AgentDetail } from "../../contract/contract.types.ts";
 import { FORBIDDEN_KEYS } from "../../publish/agent.lint.ts";
 import { parseAgentMd } from "../../publish/agent.parse.ts";
+import { patchListing, publishVersion } from "./builder.client.ts";
 import { agentMdOf, descriptionOf, emptyForm, splitDescription, tagList, type BotForm } from "./builder.form.ts";
 
 export type Bump = "patch" | "minor" | "major";
@@ -50,4 +51,14 @@ export const listingOf = (f: BotForm) => ({
 /** Which saves an edit needs: the listing (PATCH) and/or a new version (agent.md changed). */
 export function changesOf(before: BotForm, after: BotForm): { listing: boolean; version: boolean } {
   return { listing: JSON.stringify(listingOf(before)) !== JSON.stringify(listingOf(after)), version: agentMdOf(before) !== agentMdOf(after) };
+}
+
+/**
+ * Saves an edit: the listing in place when it changed, then a new version when agent.md changed. Returns the line to show the author.
+ * The edit page and the assistant's "Accept" both save through here.
+ */
+export async function saveEdit(a: { id: string; form: BotForm; change: { listing: boolean; version: boolean }; next: string; note: string }): Promise<string> {
+  if (a.change.listing) await patchListing(a.id, listingOf(a.form));
+  const v = a.change.version ? await publishVersion(a.id, agentMdOf(a.form), a.next, a.note.trim(), a.form.license) : null;
+  return v ? (v.status === "review" ? `Version ${a.next} is in review; a moderator checks it before it is listed.` : `Version ${a.next} is published.`) : "Listing saved.";
 }

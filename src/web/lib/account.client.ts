@@ -42,10 +42,14 @@ export async function getMe(): Promise<Me | null> {
 export const fileReport = (kind: "agent" | "review" | "comment", target: string, reason: string, note: string) =>
   sendJson("POST", "/v1/reports", { kind, target, reason, note: note.trim() || undefined });
 
-const page = (what: string, cursor?: string | null) => `/v1/admin/${what}${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ""}`;
+const page = (what: string, cursor?: string | null, action?: string) => {
+  const qs = [cursor && `cursor=${encodeURIComponent(cursor)}`, action && `action=${encodeURIComponent(action)}`].filter(Boolean).join("&");
+  return `/v1/admin/${what}${qs ? `?${qs}` : ""}`;
+};
 export const listQueue = (c?: string | null) => sendJson<Cursor<QueueItem>>("GET", page("queue", c));
 export const listReports = (c?: string | null) => sendJson<Cursor<ReportItem>>("GET", page("reports", c));
-export const listLog = (c?: string | null) => sendJson<Cursor<LogItem>>("GET", page("moderation-log", c));
+/** Moderation log page; `action` narrows it to one kind of entry (e.g. "assistant.decline"). */
+export const listLog = (c?: string | null, action?: string) => sendJson<Cursor<LogItem>>("GET", page("moderation-log", c, action));
 export const approveItem = (id: number) => sendJson("POST", `/v1/admin/queue/${id}/approve`);
 export const rejectItem = (id: number, reason: string) => sendJson("POST", `/v1/admin/queue/${id}/reject`, { reason });
 export const resolveReport = (id: number, outcome: "actioned" | "dismissed") => sendJson("POST", `/v1/admin/reports/${id}/resolve`, { outcome });

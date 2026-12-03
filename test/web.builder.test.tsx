@@ -209,8 +209,8 @@ describe("builder page", () => {
     expect(loadSaved(s)).toBeNull();
   });
 
-  test("/build is open to signed-out visitors (no sign-in redirect)", () => {
-    const h = html(<Page route={{ path: "/build", params: new URLSearchParams() }} me={{ state: "ready", data: null }} />);
+  test("/build/advanced is open to signed-out visitors (no sign-in redirect)", () => {
+    const h = html(<Page route={{ path: "/build/advanced", params: new URLSearchParams() }} me={{ state: "ready", data: null }} />);
     expect(h).toContain("Create a bot");
     expect(h).toContain("Sign in to draft with AI");
   });

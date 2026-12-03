@@ -5,9 +5,8 @@ import { csrfBlocked, requireAuth } from "../auth/auth.guard.ts";
 import type { AuthStore } from "../auth/auth.store.ts";
 import type { RateLimiter } from "../auth/rate.limit.ts";
 import { fail, readBody } from "../publish/publish.http.ts";
-import { refusal } from "../publish/publish.service.ts";
 import { recordUsage, refundDraft, reserveDraft, utcDay, type BuilderConfig } from "./builder.limits.ts";
-import { generateDraft, ModelError, type FetchLike } from "./builder.service.ts";
+import { generateDraft, ModelError, reportOf, type FetchLike } from "./builder.service.ts";
 
 export interface BuilderDeps {
   db: Database;
@@ -18,6 +17,8 @@ export interface BuilderDeps {
   fetch: FetchLike;
   /** Optional burst limiter keyed by user id (plan: 3 per minute). */
   limiter?: RateLimiter;
+  /** Chat messages per user; roomier than the draft limiter because answers to the assistant's questions come quickly. */
+  assistantLimiter?: RateLimiter;
   now: () => number;
 }
 
@@ -50,11 +51,7 @@ export async function handleBuilder(req: Request, d: BuilderDeps): Promise<Respo
   try {
     const r = await generateDraft(d.builder, d.fetch, goal, hints);
     recordUsage(d.db, p.user.id, day, r.inputTokens, r.outputTokens, r.usd);
-    const refused = refusal(r.lint, r.scan);
-    return Response.json({
-      draft: r.draft,
-      findings: { ok: !refused, issues: r.lint.issues, scan: r.scan, reviewReasons: r.lint.reviewReasons, quality: r.lint.quality },
-    });
+    return Response.json({ draft: r.draft, findings: reportOf(r.lint, r.scan) });
   } catch (e) {
     refundDraft(d.db, p.user.id, day);
     if (e instanceof ModelError) {

@@ -77,3 +77,24 @@ export function recordUsage(db: Database, userId: number, day: string, inTok: nu
   db.query("UPDATE builder_usage SET input_tokens = input_tokens + ?, output_tokens = output_tokens + ?, usd = usd + ? WHERE user_id = ? AND day = ?")
     .run(inTok, outTok, usd, userId, day);
 }
+
+/** Same as reserveDraft for one assistant message: the user cap is `userCap` (setting) on assistant_usage; the global USD cap is shared. */
+export function reserveMessage(db: Database, c: BuilderConfig, userId: number, day: string, userCap: number): Reservation {
+  return db.transaction((): Reservation => {
+    const global = db.query("SELECT COALESCE(SUM(usd), 0) AS usd FROM builder_usage WHERE day = ?").get(day) as { usd: number };
+    if (global.usd >= c.dailyUsdCap) return { ok: false, reason: "global" };
+    if (messagesOn(db, userId, day) >= userCap) return { ok: false, reason: "user" };
+    db.query("INSERT INTO assistant_usage (user_id, day, messages) VALUES (?, ?, 1) ON CONFLICT (user_id, day) DO UPDATE SET messages = messages + 1").run(userId, day);
+    db.query("INSERT OR IGNORE INTO builder_usage (user_id, day) VALUES (?, ?)").run(userId, day); // row for recordUsage
+    return { ok: true };
+  }).immediate();
+}
+
+/** Gives back a message when nothing reached the person. */
+export function refundMessage(db: Database, userId: number, day: string): void {
+  db.query("UPDATE assistant_usage SET messages = MAX(messages - 1, 0) WHERE user_id = ? AND day = ?").run(userId, day);
+}
+
+/** Assistant messages the user has sent on `day`. */
+export const messagesOn = (db: Database, userId: number, day: string): number =>
+  (db.query("SELECT messages FROM assistant_usage WHERE user_id = ? AND day = ?").get(userId, day) as { messages: number } | null)?.messages ?? 0;

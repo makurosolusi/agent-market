@@ -7,6 +7,7 @@ import { ErrorState } from "@/components/state.views.tsx";
 import { getFlags, setFlag, type Flag } from "@/pages/admin/staff.client.ts";
 import { ConfirmDialog, type ConfirmSpec } from "@/pages/admin/staff.layout.tsx";
 import { ConsoleShell } from "@/pages/admin/console.shell.tsx";
+import { AssistantSettingsSection } from "./assistant.settings.tsx";
 import { Badge, SkeletonRows, Switch, toast, toastError } from "@/pages/admin/console.ui.tsx";
 
 export const FLAG_TEXT: Record<string, [string, string]> = {
@@ -72,6 +73,7 @@ export function FlagsPage({ me }: { me: Me | null }) {
       {flags.state === "ready" && <>
         {flags.data.items.find((f) => f.key === "MAINTENANCE")?.on && <p role="status" className="flex gap-2 rounded-xl border bg-warn-bg p-3 text-sm text-warn"><Icons.warning aria-hidden className="mt-0.5 size-4 shrink-0" />Maintenance mode is on: only super admins can make changes.</p>}
         <FlagsView flags={flags.data.items} onToggle={toggle} />
+        <AssistantSettingsSection />
         <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Icons.info aria-hidden className="size-3.5" />Every change is recorded in the moderation log with your account and the note.</p>
       </>}
       <ConfirmDialog spec={confirm} onClose={() => setConfirm(null)} />
