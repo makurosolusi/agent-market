@@ -11,6 +11,7 @@ import { DetailPage } from "@/pages/detail.page.tsx";
 import { AboutPage } from "@/pages/about.page.tsx";
 import { FacesPage } from "@/pages/faces.page.tsx";
 import { BuilderPage } from "@/pages/builder.page.tsx";
+import { AssistantPage } from "@/pages/assistant.page.tsx";
 import { BuilderEditPage } from "@/pages/builder.edit.page.tsx";
 import { AdminPage } from "@/pages/admin/admin.page.tsx";
 import { DevPage } from "@/pages/dev/dev.page.tsx";
@@ -28,7 +29,7 @@ export function Page({ route, me }: { route: Route; me: Async<Me | null> }) {
   const id = DETAIL.exec(path)?.[1];
   if (id) return <DetailPage id={id} />;
   const editId = EDIT.exec(path)?.[1];
-  if (editId) return <RequireRole me={me} need="user">{me.state === "ready" && me.data && <BuilderEditPage id={editId} me={me.data} />}</RequireRole>;
+  if (editId) return <RequireRole me={me} need="user">{me.state === "ready" && me.data && (route.params.get("advanced") === "1" ? <BuilderEditPage id={editId} me={me.data} /> : <AssistantPage me={me.data} editId={editId} />)}</RequireRole>;
   switch (path) {
     case "/": return <LandingPage signedIn={me.state === "ready" && me.data !== null} />;
     case "/market": return <MarketPage route={route} />;
@@ -36,8 +37,10 @@ export function Page({ route, me }: { route: Route; me: Async<Me | null> }) {
     case "/faces": return <FacesPage />;
     case "/about": return <AboutPage />;
     case "/login": return <LoginPage me={me} next={route.params.get("next")} />;
-    // Anyone may explore the builder; drafting with AI and publishing ask for sign-in inside the page.
+    // Anyone may explore the builder; chatting with the assistant and publishing ask for sign-in inside the page.
     case "/build": return me.state === "loading" ? <div role="status" aria-label="Loading" className="h-64 animate-pulse rounded-xl border bg-muted" />
+      : <AssistantPage me={me.state === "ready" ? me.data : null} />;
+    case "/build/advanced": return me.state === "loading" ? <div role="status" aria-label="Loading" className="h-64 animate-pulse rounded-xl border bg-muted" />
       : <BuilderPage me={me.state === "ready" ? me.data : null} />;
   }
   const who = me.state === "ready" ? me.data : null;

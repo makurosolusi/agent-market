@@ -1,0 +1,175 @@
+/** Chat state of the build assistant: a reducer over the server's events, undo, trimmed model history, and per-user browser storage. */
+import type { Bump } from "./builder.edit.ts";
+import type { BotForm, Finding } from "./builder.form.ts";
+import type { AssistEvent, ChatRequest, HistoryMessage } from "./assistant.client.ts";
+
+export const UNDO_LIMIT = 10;
+/** Messages of model history kept and sent (the server caps at the same number). */
+export const HISTORY_LIMIT = 24;
+export const CHAT_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const SAVED_ITEMS_MAX = 200;
+
+export type ProposalStatus = "pending" | "accepted" | "rejected";
+export type ChatItem =
+  | { id: number; kind: "user"; text: string }
+  | { id: number; kind: "assistant"; text: string; streaming?: boolean }
+  | { id: number; kind: "tool"; name: string; label: string }
+  | { id: number; kind: "draft"; summary: string; changed: string[]; undone?: boolean }
+  | { id: number; kind: "proposal"; summary: string; changed: string[]; bump: Bump; changelog: string; form: BotForm; before: BotForm; findings: Finding[]; status: ProposalStatus }
+  | { id: number; kind: "ask"; askId: string; question: string; choices: string[]; allowFree: boolean; answered?: boolean }
+  | { id: number; kind: "notice"; text: string }
+  | { id: number; kind: "error"; code: string; message: string; retry: boolean };
+
+interface UndoEntry { itemId: number; form: BotForm; findings: Finding[] }
+
+export interface ChatState {
+  mode: "create" | "edit";
+  items: ChatItem[];
+  nextId: number;
+  /** The bot as it is now (create: the draft; edit: the published form plus accepted proposals). */
+  form: BotForm;
+  findings: Finding[];
+  history: HistoryMessage[];
+  busy: boolean;
+  turnsLeft: number | null;
+  /** Form fields the last draft changed (shown highlighted until the next message). */
+  highlight: string[];
+  undo: UndoEntry[];
+  /** Id of the first user message the assistant still sees; the long-chat divider sits above it. */
+  contextFrom: number | null;
+}
+
+export type ChatAction =
+  | { type: "send"; text: string; regenerate?: boolean }
+  | { type: "event"; event: AssistEvent }
+  | { type: "stop" }
+  | { type: "undo" }
+  | { type: "proposal"; id: number; status: "accepted" | "rejected" }
+  | { type: "clear"; form: BotForm };
+
+export const initChat = (mode: "create" | "edit", form: BotForm): ChatState =>
+  ({ mode, items: [], nextId: 1, form, findings: [], history: [], busy: false, turnsLeft: null, highlight: [], undo: [], contextFrom: null });
+
+const isPlainUser = (m: HistoryMessage | undefined) =>
+  m?.role === "user" && (typeof m.content === "string" || !m.content.some((b) => b.type === "tool_result"));
+
+/** Last `max` messages, starting at a user message of its own so no tool result is left without its tool call. */
+export function trimHistory(messages: HistoryMessage[], max = HISTORY_LIMIT): HistoryMessage[] {
+  if (messages.length <= max) return messages;
+  let start = messages.length - max;
+  while (start < messages.length && !isPlainUser(messages[start])) start++;
+  return messages.slice(start);
+}
+
+/** The request for sending `text` now (the new message goes after the kept history). */
+export const requestOf = (s: ChatState, text: string, id?: string): ChatRequest =>
+  ({ mode: s.mode, ...(id ? { id } : {}), form: s.form, messages: trimHistory([...s.history, { role: "user", content: text }]) });
+
+const endStream = (items: ChatItem[]): ChatItem[] => items.map((i) => (i.kind === "assistant" && i.streaming ? { ...i, streaming: false } : i));
+const push = (s: ChatState, item: Omit<ChatItem, "id"> & Record<string, unknown>): ChatState =>
+  ({ ...s, items: [...endStream(s.items), { ...item, id: s.nextId } as ChatItem], nextId: s.nextId + 1 });
+
+function send(s: ChatState, text: string, regenerate: boolean): ChatState {
+  if (regenerate) {
+    const at = s.items.findLastIndex((i) => i.kind === "user");
+    if (at < 0) return s;
+    const lastUser = s.items[at]!.id;
+    // Drafts of the discarded reply are rolled back so the card matches the chat again.
+    const dropped = s.undo.filter((u) => u.itemId > lastUser);
+    const oldest = dropped[0];
+    return { ...s, items: s.items.slice(0, at + 1), busy: true, highlight: [], undo: s.undo.filter((u) => u.itemId < lastUser),
+      form: oldest?.form ?? s.form, findings: oldest?.findings ?? s.findings };
+  }
+  const items = s.items.map((i): ChatItem => i.kind === "ask" && !i.answered ? { ...i, answered: true } : i.kind === "proposal" && i.status === "pending" ? { ...i, status: "rejected" } : i);
+  return { ...push({ ...s, items }, { kind: "user", text }), busy: true, highlight: [] };
+}
+
+function onEvent(s: ChatState, e: AssistEvent): ChatState {
+  switch (e.type) {
+    case "text": {
+      if (!e.delta) return s;
+      const last = s.items.at(-1);
+      if (last?.kind === "assistant" && last.streaming) return { ...s, items: [...s.items.slice(0, -1), { ...last, text: last.text + e.delta }] };
+      return push(s, { kind: "assistant", text: e.delta, streaming: true });
+    }
+    case "tool": return push(s, { kind: "tool", name: e.name, label: e.label });
+    case "draft": {
+      const undo = [...s.undo, { itemId: s.nextId, form: s.form, findings: s.findings }].slice(-UNDO_LIMIT);
+      return { ...push(s, { kind: "draft", summary: e.summary, changed: e.changed }), form: e.form, findings: e.findings, highlight: e.changed, undo };
+    }
+    case "proposal": return push(s, { kind: "proposal", summary: e.summary, changed: e.changed, bump: e.bump, changelog: e.changelog, form: e.form, before: s.form, findings: e.findings, status: "pending" });
+    case "ask": return push(s, { kind: "ask", askId: e.id, question: e.question, choices: e.choices, allowFree: e.allowFree });
+    case "declined": return push(s, { kind: "notice", text: e.message });
+    case "error": return { ...push(s, { kind: "error", code: e.code, message: e.message, retry: e.retry }), busy: false };
+    case "done": {
+      const kept = trimHistory(e.messages);
+      const users = s.items.filter((i) => i.kind === "user");
+      const inContext = kept.filter(isPlainUser).length;
+      // ponytail: counts user messages from the end, so a stopped turn inside the window shifts the divider by one; exact mapping needs ids in the history.
+      const contextFrom = kept.length < e.messages.length && inContext > 0 ? (users.at(-inContext)?.id ?? null) : null;
+      return { ...s, items: endStream(s.items), busy: false, history: kept, turnsLeft: e.turnsLeft, contextFrom };
+    }
+  }
+}
+
+export function chatReducer(s: ChatState, a: ChatAction): ChatState {
+  switch (a.type) {
+    case "send": return send(s, a.text, a.regenerate === true);
+    case "event": return onEvent(s, a.event);
+    case "stop": return { ...s, busy: false, items: endStream(s.items) };
+    case "undo": {
+      const u = s.undo.at(-1);
+      if (!u) return s;
+      return { ...s, form: u.form, findings: u.findings, highlight: [], undo: s.undo.slice(0, -1), items: s.items.map((i) => (i.id === u.itemId && i.kind === "draft" ? { ...i, undone: true } : i)) };
+    }
+    case "proposal": {
+      const p = s.items.find((i) => i.id === a.id);
+      if (p?.kind !== "proposal") return s;
+      const items = s.items.map((i) => (i.id === a.id ? { ...p, status: a.status } : i));
+      return a.status === "accepted" ? { ...s, items, form: p.form, findings: p.findings, highlight: p.changed, undo: [] } : { ...s, items };
+    }
+    case "clear": return { ...initChat(s.mode, a.form), turnsLeft: s.turnsLeft };
+  }
+}
+
+/** Regenerate is offered after a finished reply unless a proposal in it was already accepted and saved. */
+export const canRegenerate = (s: ChatState) => {
+  const at = s.items.findLastIndex((i) => i.kind === "user");
+  return !s.busy && at >= 0 && at < s.items.length - 1 && !s.items.slice(at).some((i) => i.kind === "proposal" && i.status === "accepted");
+};
+/** Text of the last user message (what Retry and Regenerate send again). */
+export const lastUserText = (s: ChatState) => (s.items.findLast((i) => i.kind === "user") as { text: string } | undefined)?.text ?? "";
+
+// ---- storage: one chat per signed-in handle and bot, on this device only ----
+const KEY = "agent-market:assistant:v1";
+type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+/** `scope` is "new" for a bot being created, or the bot id ("author/slug") being edited. */
+export const chatKey = (handle: string, scope: string) => `${KEY}:${handle}:${scope}`;
+
+interface Saved { items: ChatItem[]; nextId: number; form: BotForm; findings: Finding[]; history: HistoryMessage[]; turnsLeft: number | null; contextFrom: number | null; savedAt: number }
+
+/** Saved chat, or null when there is none, it is corrupt, or it is older than 30 days (an expired one is deleted). */
+export function loadChat(s: Store | undefined, handle: string, scope: string, now = Date.now()): (Saved) | null {
+  const key = chatKey(handle, scope);
+  try {
+    const v = JSON.parse(s?.getItem(key) ?? "null") as Saved | null;
+    if (!v || typeof v.savedAt !== "number" || !Array.isArray(v.items) || !v.form) return null;
+    if (now - v.savedAt > CHAT_TTL_MS) { s?.removeItem(key); return null; }
+    return v;
+  } catch {
+    return null; // corrupt or foreign value: start a fresh chat rather than crash the page
+  }
+}
+
+/** Chat state from a saved chat; edit mode keeps the freshly loaded published form, not the one saved with the chat. */
+export const restoreChat = (mode: "create" | "edit", v: Saved, form?: BotForm): ChatState => ({
+  ...initChat(mode, form ?? v.form), items: endStream(v.items), nextId: v.nextId, findings: form ? [] : v.findings, history: v.history, turnsLeft: v.turnsLeft, contextFrom: v.contextFrom,
+});
+
+/** Saves the chat; nothing is stored for an empty one. Storage errors (quota, private mode) are ignored: the chat just won't resume. */
+export function saveChat(s: Store | undefined, handle: string, scope: string, c: ChatState, now = Date.now()) {
+  if (!c.items.length) return;
+  const v: Saved = { items: c.items.slice(-SAVED_ITEMS_MAX), nextId: c.nextId, form: c.form, findings: c.findings, history: c.history, turnsLeft: c.turnsLeft, contextFrom: c.contextFrom, savedAt: now };
+  try { s?.setItem(chatKey(handle, scope), JSON.stringify(v)); } catch (e) { console.warn(`could not save the assistant chat for ${scope}`, e); }
+}
+export const clearChat = (s: Store | undefined, handle: string, scope: string) => s?.removeItem(chatKey(handle, scope));

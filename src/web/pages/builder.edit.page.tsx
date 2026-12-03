@@ -2,9 +2,9 @@ import { useState } from "react";
 import type { AgentDetail } from "../../contract/contract.types.ts";
 import { type Me } from "@/lib/account.client.ts";
 import { unarchiveBot } from "@/pages/profile/profile.client.ts";
-import { getMyAgent, patchListing, publishVersion } from "@/lib/builder.client.ts";
-import { agentMdOf, FIELD_OF_ERROR, formFindings, STEP_LABEL, type BotForm, type FieldKey, type Finding, type Step } from "@/lib/builder.form.ts";
-import { BUMP_HINT, BUMPS, bumpVersion, changesOf, formFromAgent, listingOf, type Bump } from "@/lib/builder.edit.ts";
+import { getMyAgent } from "@/lib/builder.client.ts";
+import { FIELD_OF_ERROR, formFindings, STEP_LABEL, type BotForm, type FieldKey, type Finding, type Step } from "@/lib/builder.form.ts";
+import { BUMP_HINT, BUMPS, bumpVersion, changesOf, formFromAgent, saveEdit, type Bump } from "@/lib/builder.edit.ts";
 import { MarketError } from "@/lib/market.client.ts";
 import { agentHref } from "@/lib/path.route.ts";
 import { useAsync } from "@/lib/use.async.ts";
@@ -62,9 +62,7 @@ function EditForm({ agent, original, own, notice, onSaved }: { agent: AgentDetai
   const save = async () => {
     setBusy(true); setErr(null);
     try {
-      if (change.listing) await patchListing(agent.id, listingOf(form));
-      const v = change.version ? await publishVersion(agent.id, agentMdOf(form), next, note.trim(), form.license) : null;
-      onSaved(v ? (v.status === "review" ? `Version ${next} is in review; a moderator checks it before it is listed.` : `Version ${next} is published.`) : "Listing saved.");
+      onSaved(await saveEdit({ id: agent.id, form, change, next, note }));
     } catch (e) {
       setErr({ message: (e as Error).message, code: e instanceof MarketError ? e.code : undefined, field: e instanceof MarketError ? FIELD_OF_ERROR[e.field ?? ""] : undefined });
     } finally {
@@ -76,7 +74,10 @@ function EditForm({ agent, original, own, notice, onSaved }: { agent: AgentDetai
     <div className="space-y-4">
       <header className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="text-2xl font-semibold">Edit {agent.title}</h1>
-        <a href={agentHref(agent.id)} className="inline-flex min-h-11 items-center text-sm underline">View in market · v{agent.latestVersion}</a>
+        <span className="flex flex-wrap items-center gap-x-4">
+          <a href={`/build/${agent.id}`} className="inline-flex min-h-11 items-center text-sm font-medium underline">Edit with assistant</a>
+          <a href={agentHref(agent.id)} className="inline-flex min-h-11 items-center text-sm underline">View in market · v{agent.latestVersion}</a>
+        </span>
       </header>
       {(agent.archivedAt || err?.code === "archived") && <Archived id={agent.id} canAct={own} onDone={() => onSaved("Unarchived. It is listed again and you can publish new versions.")} />}
       {!own && <p role="note" className="rounded-md bg-warn-bg p-3 text-sm text-warn">You are viewing as an admin. Only the author can save changes.</p>}

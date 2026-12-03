@@ -1,5 +1,5 @@
 import {
-  Activity, Flag as ReportFlag, SendHorizontal, ArrowLeft, ArrowRight, Archive, ArchiveRestore, ArrowDown, ArrowUp, Ban, ChevronsUpDown, CircleAlert, CircleCheck, Clock, Copy, Download, Ellipsis, Eye, EyeOff, FilePen,
+  Activity, Check, MessagesSquare, Square, Undo2, WifiOff, Flag as ReportFlag, SendHorizontal, ArrowLeft, ArrowRight, Archive, ArchiveRestore, ArrowDown, ArrowUp, Ban, ChevronsUpDown, CircleAlert, CircleCheck, Clock, Copy, Download, Ellipsis, Eye, EyeOff, FilePen,
   Hammer, Inbox, Info, KeyRound, LayoutDashboard, ListChecks, Lock, LogIn, LogOut, Flag, Handshake, History, Pencil, RotateCw, ScrollText, Star, Tags, ToggleRight, Users, ListOrdered, Sparkles, Wrench, FileText, ClipboardCheck, Bot, Plus, Search, ChevronDown, X, Rocket, Save, Settings, Share2, Shield, ShieldAlert, ShieldCheck, Smile, SquareTerminal, Store,
   Trash2, TriangleAlert, User, UserPlus,
   type LucideIcon,
@@ -20,6 +20,8 @@ export const Icons = {
   published: CircleCheck, draft: FilePen, review: Clock, archived: Archive, banned: Ban, error: CircleAlert, warning: TriangleAlert, info: Info,
   // sort indicators and empty lists
   report: ReportFlag, send: SendHorizontal, back: ArrowLeft, next: ArrowRight, down: ChevronDown, close: X, add: Plus, search: Search,
+  // assistant chat
+  stop: Square, undo: Undo2, offline: WifiOff, chat: MessagesSquare, check: Check, assist: Sparkles, tool: Wrench,
   sortNone: ChevronsUpDown, sortAsc: ArrowUp, sortDesc: ArrowDown, empty: Inbox,
 } as const satisfies Record<string, LucideIcon>;
 

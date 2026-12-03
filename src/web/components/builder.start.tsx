@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { PencilLine, Sparkles } from "lucide-react";
+import { MessagesSquare, PencilLine, Sparkles } from "lucide-react";
 import { Icons } from "@/lib/icons.ts";
 import { ACCESS, EXAMPLES, GOAL_MAX, TONES, type StartInput } from "@/lib/builder.form.ts";
 import type { ErrorView } from "@/lib/builder.error.ts";
@@ -9,7 +9,7 @@ import { Field, inputCls, StepSection } from "@/components/builder.fields.tsx";
 
 export type StartMode = "ai" | "manual";
 const MODES: { id: StartMode; label: string; hint: string; Icon: typeof Sparkles }[] = [
-  { id: "ai", label: "Build with AI", hint: "Describe the job; the AI drafts every section and you review it.", Icon: Sparkles },
+  { id: "ai", label: "Quick AI draft", hint: "Describe the job once; the AI drafts every section and you review it here.", Icon: Sparkles },
   { id: "manual", label: "Build manually", hint: "Start from an empty guided editor and fill in each section yourself.", Icon: PencilLine },
 ];
 export const btn = "inline-flex min-h-11 items-center justify-center gap-2 rounded-md px-4 text-sm font-medium disabled:opacity-50";
@@ -60,6 +60,10 @@ export function StartStep({ start, onChange, signedIn, drafting, error, onDraft,
   const short = start.goal.trim().length < 10;
   return (
     <StepSection title="Create a bot" intro="A bot is a Claude Code agent people hire from the market. Pick how to start; either way you can edit every section before publishing.">
+      <a href="/build" className="flex gap-3 rounded-xl border border-ring bg-card p-4 hover:bg-surface-hover">
+        <MessagesSquare aria-hidden className="mt-0.5 size-6 shrink-0 text-brand" />
+        <span><span className="block font-semibold">Build with AI</span><span className="mt-0.5 block text-sm text-muted-foreground">Chat with the assistant: it asks what it needs, fills in the bot as you talk, and you can still change anything by hand.</span></span>
+      </a>
       <div role="radiogroup" aria-label="How to build" className="grid gap-3 sm:grid-cols-2">
         {MODES.map(({ id, label, hint, Icon }) => (
           <label key={id} className="flex cursor-pointer gap-3 rounded-xl border bg-card p-4 has-[:checked]:border-ring has-[:checked]:ring-2 has-[:checked]:ring-ring has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-ring">
