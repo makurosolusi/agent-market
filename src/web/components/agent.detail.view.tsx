@@ -16,6 +16,7 @@ const H2 = "mb-2 text-base font-semibold";
 
 /** Agent detail layout (presentational: data in, markup out). */
 export function AgentDetailView({ agent, extras, marketUrl }: { agent: AgentDetail; extras: DetailExtras; marketUrl: string }) {
+  const unavailable = agent.versions.length > 0 && agent.versions.every((v) => v.yanked);
   return (
     <article className="grid gap-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_20rem]">
       <div className="min-w-0 space-y-6">
@@ -36,6 +37,10 @@ export function AgentDetailView({ agent, extras, marketUrl }: { agent: AgentDeta
             </p>
           </div>
         </header>
+
+        {unavailable && (
+          <p role="alert" className="rounded-xl bg-danger-bg p-4 text-sm text-danger">This bot has no available version: every version was yanked, so it cannot be hired.</p>
+        )}
 
         <section aria-labelledby="purpose-h">
           <h2 id="purpose-h" className={H2}>Purpose</h2>
@@ -79,7 +84,7 @@ export function AgentDetailView({ agent, extras, marketUrl }: { agent: AgentDeta
       </div>
 
       <aside className="min-w-0 space-y-4">
-        <HirePanel id={agent.id} marketUrl={marketUrl} />
+        {!unavailable && <HirePanel id={agent.id} marketUrl={marketUrl} />}
         <ReportButton kind="agent" target={agent.id} label="Report this agent" />
         {extras.hirers.length > 0 && (
           <section aria-labelledby="hirers-h" className="rounded-xl border bg-card p-4">
