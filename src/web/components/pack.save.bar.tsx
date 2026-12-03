@@ -11,8 +11,8 @@ export function SaveBar({ lines, version, onVersion, versionError, problem, busy
 }) {
   const n = lines.length;
   return (
-    <div role="region" aria-label="Unsaved changes" className="sticky bottom-0 z-10 -mx-4 border-t bg-card/95 px-4 py-3 shadow-[0_-4px_12px_rgb(0_0_0/0.06)] backdrop-blur">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2">
+    <div role="region" aria-label="Unsaved changes" className="sticky bottom-3 z-10 rounded-xl border bg-card/95 px-4 py-2 shadow-lg backdrop-blur">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <details className="min-w-0 flex-1 basis-56">
           <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium">
             <Icons.info aria-hidden className="size-4 shrink-0" />{n === 0 ? "No changes yet" : `${n} unsaved ${n === 1 ? "change" : "changes"}`}

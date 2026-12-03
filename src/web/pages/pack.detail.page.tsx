@@ -6,6 +6,7 @@ import { getPackView, type PackModeration, type PackView } from "@/lib/packs.cli
 import { MarketError } from "@/lib/market.client.ts";
 import { compactCount, shortDate } from "@/lib/format.ts";
 import { Icons } from "@/lib/icons.ts";
+import { navigate, packHref } from "@/lib/path.route.ts";
 import { useAsync } from "@/lib/use.async.ts";
 import { ErrorState, StatusPage } from "@/components/state.views.tsx";
 import { isAdmin } from "@/components/require.role.tsx";
@@ -45,9 +46,12 @@ interface Viewer { me: Me; moderation: PackModeration; onChanged: () => void }
 
 /** A loaded division: header, purpose, rules, members (cards, or the editor for the author), versions and the hire hint. `viewer` adds the author's or an admin's controls. */
 export function PackDetailView({ pack, marketUrl, viewer, startManaging = false }: { pack: PackDetail; marketUrl: string; viewer?: Viewer; startManaging?: boolean }) {
-  const [managing, setManaging] = useState(startManaging && viewer?.me.handle === pack.author.handle);
+  const [picked, setManaging] = useState<boolean | null>(null);
   const withdrawn = pack.memberList.filter((m) => m.status === "withdrawn");
   const owner = viewer?.me.handle === pack.author.handle;
+  const managing = picked ?? (startManaging && owner);
+  // Leaving manage mode also drops ?manage=1, so the page does not reopen the editor after a save.
+  const leave = () => { setManaging(false); if (startManaging) navigate(packHref(pack.id), true); };
   const staff = viewer !== undefined && !owner && isAdmin(viewer.me);
   return (
     <article className="grid gap-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_20rem]">
@@ -66,7 +70,7 @@ export function PackDetailView({ pack, marketUrl, viewer, startManaging = false 
           </div>
         </header>
 
-        {viewer && owner && <OwnerBar id={pack.id} moderation={viewer.moderation} managing={managing} onManage={() => setManaging((v) => !v)} onChanged={viewer.onChanged} />}
+        {viewer && owner && <OwnerBar id={pack.id} moderation={viewer.moderation} managing={managing} onManage={() => (managing ? leave() : setManaging(true))} onChanged={viewer.onChanged} />}
         {viewer && staff && <ModerationBar id={pack.id} name={pack.name} moderation={viewer.moderation} onChanged={viewer.onChanged} />}
 
         {withdrawn.length > 0 && (
@@ -84,7 +88,7 @@ export function PackDetailView({ pack, marketUrl, viewer, startManaging = false 
         <section aria-labelledby="members-h">
           <h2 id="members-h" className={H2}>{managing ? "Manage members" : `Members (${pack.memberList.length})`}</h2>
           {managing && viewer
-            ? <ManageMembers me={viewer.me} pack={pack} onDiscard={() => setManaging(false)} onSaved={() => { setManaging(false); viewer.onChanged(); }} />
+            ? <ManageMembers me={viewer.me} pack={pack} onDiscard={leave} onSaved={() => { leave(); viewer.onChanged(); }} />
             : <PackMembers members={pack.memberList} />}
         </section>
         <section aria-labelledby="versions-h">
@@ -105,9 +109,10 @@ export function PackDetailView({ pack, marketUrl, viewer, startManaging = false 
 }
 
 /** /divisions/{author}/{slug}; signed-in authors and admins also get their controls. Keeps the last version on screen while a change reloads. */
-export function PackDetailPage({ id, me, manage = false }: { id: string; me: Me | null; manage?: boolean }) {
+export function PackDetailPage({ id, me, manage = false }: { id: string; me: Me | null | undefined; manage?: boolean }) {
   const [n, setN] = useState(0);
-  const r = useAsync(() => getPackView(id), `pack:${id}:${me?.id ?? 0}`, n);
+  // While the session is still loading nothing is fetched, so the page is read once, as the right person (a pending promise keeps the skeleton up).
+  const r = useAsync(() => (me === undefined ? new Promise<PackView>(() => {}) : getPackView(id)), `pack:${id}:${me?.id ?? 0}`, n);
   const last = useRef<PackView | null>(null);
   if (r.state === "ready") last.current = r.data;
   const view = last.current?.pack.id === id ? last.current : null;
