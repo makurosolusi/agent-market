@@ -14,7 +14,7 @@ export const Icons = {
   // navigation
   market: Store, build: Hammer, profile: User, admin: Shield, dev: SquareTerminal, faces: Smile,
   // actions
-  edit: Pencil, archive: Archive, unarchive: ArchiveRestore, delete: Trash2, view: Eye, hide: EyeOff, copy: Copy, share: Share2, download: Download,
+  edit: Pencil, star: Star, archive: Archive, unarchive: ArchiveRestore, delete: Trash2, view: Eye, hide: EyeOff, copy: Copy, share: Share2, download: Download,
   publish: Rocket, save: Save, retry: RotateCw, signIn: LogIn, signOut: LogOut, settings: Settings, more: Ellipsis,
   // statuses and messages
   published: CircleCheck, draft: FilePen, review: Clock, archived: Archive, banned: Ban, error: CircleAlert, warning: TriangleAlert, info: Info,

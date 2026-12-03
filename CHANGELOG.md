@@ -4,6 +4,14 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Search and share previews.** Every page now carries its own title, description, canonical link and Open Graph / Twitter tags in the HTML itself, so Google, WhatsApp, Telegram, X, Facebook, LinkedIn, Slack, Discord and iMessage show a proper preview. A shared bot page shows that bot's face, name, summary, author and rating on a 1200x630 card.
+- Favicon set, Apple touch icon, web manifest, `robots.txt` and a paged `sitemap.xml`. Private areas (build, profile, admin, dev, setup, sign-in), search results and bots that are not public stay out of search. The "Public URL" setting now also drives these links.
+- The browser tab title follows the page you are on.
+
 ## [0.1.0] - 2026-12-03
 
 First release: an online store for Claude Code agents (bots) that claude-manager can hire from.

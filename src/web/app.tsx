@@ -1,4 +1,5 @@
 import { useRoute, type Route } from "@/lib/path.route.ts";
+import { titleOf, usePageMeta } from "@/lib/page.meta.ts";
 import { useMe } from "@/lib/use.me.ts";
 import type { Me } from "@/lib/account.client.ts";
 import type { Async } from "@/lib/use.async.ts";
@@ -62,6 +63,7 @@ export function Page({ route, me }: { route: Route; me: Async<Me | null> }) {
 export function App() {
   const route = useRoute();
   const me = useMe();
+  usePageMeta(titleOf(route));
   if (route.path === "/setup") return <SetupPage />;
   return (
     <SiteShell route={route} me={me.state === "ready" ? me.data : me.state === "loading" ? undefined : null}>

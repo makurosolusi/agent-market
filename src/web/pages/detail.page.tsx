@@ -4,6 +4,7 @@ import { AgentDetailView } from "@/components/agent.detail.view.tsx";
 import { ErrorState, StatusPage } from "@/components/state.views.tsx";
 import { getMyAgent } from "@/lib/builder.client.ts";
 import { BotActions } from "@/components/bot.actions.tsx";
+import { usePageMeta } from "@/lib/page.meta.ts";
 import { useMe } from "@/lib/use.me.ts";
 
 const NO_EXTRAS = { reviews: [], comments: [], hirers: [] };
@@ -38,6 +39,8 @@ async function loadAgent(id: string, signal: AbortSignal) {
 export function DetailPage({ id }: { id: string }) {
   const me = useMe();
   const r = useAsync((signal) => loadAgent(id, signal), id);
+  const loaded = r.state === "ready" ? r.data.agent : null;
+  usePageMeta(loaded ? `${loaded.title} by @${loaded.author.handle}` : null, loaded?.summary);
 
   if (r.state === "loading") return <div role="status" aria-label="Loading agent" className="h-64 animate-pulse rounded-xl border bg-muted" />;
   if (r.state === "error") {
@@ -58,7 +61,7 @@ export function DetailPage({ id }: { id: string }) {
       {r.data.notice && <p role="status" className="rounded-xl border bg-warn-bg p-3 text-sm font-medium text-warn">{r.data.notice}</p>}
       {r.data.agent.archivedAt && <p role="status" className="rounded-xl border bg-muted p-3 text-sm font-medium">Archived: hidden from the market and closed to new hires. Existing hires keep working.</p>}
       {manages && <section aria-label="Manage this bot" className="rounded-xl border bg-card p-3"><BotActions id={id} archived={!!r.data.agent.archivedAt} hideView onChanged={() => location.reload()} /></section>}
-      <AgentDetailView agent={r.data.agent} extras={r.data.extras} marketUrl={location.origin} />
+      <AgentDetailView agent={r.data.agent} extras={r.data.extras} marketUrl={location.origin} me={user} canWrite={!r.data.notice && !r.data.agent.archivedAt} />
     </div>
   );
 }

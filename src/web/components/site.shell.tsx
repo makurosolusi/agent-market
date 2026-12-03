@@ -67,7 +67,7 @@ export function SiteShell({ route, me, children }: { route: Route; me: Account |
             <ThemeToggle />
             {me === undefined && <span aria-hidden className="size-11 animate-pulse rounded-full bg-muted" />}
             {me === null && (
-              <a href={loginHref(`${route.path}${route.params.size ? `?${route.params}` : ""}`)} className="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground">
+              <a href={loginHref(route.path === "/login" ? (route.params.get("next") ?? "/") : `${route.path}${route.params.size ? `?${route.params}` : ""}`)} className="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground">
                 <Icons.signIn aria-hidden className="size-4" />Sign in
               </a>
             )}
