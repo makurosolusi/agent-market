@@ -103,6 +103,12 @@ describe("fixing a wrong PUBLIC_ORIGIN from the address the admin is on", () => 
     expect(getSetting(d.db, "PUBLIC_ORIGIN")).toBe(OTHER);
     setSettings(d.db, { PUBLIC_ORIGIN: ORIGIN });
   });
+  test("a normal save from the saved origin works even when the proxy drops X-Forwarded-Proto", async () => {
+    const put = (settings: Record<string, string>, origin: string) =>
+      handleSetup(new Request(`${ORIGIN.replace("https:", "http:")}/v1/admin/settings`, { method: "PUT", headers: { origin, "content-type": "application/json", cookie: sessionCookie() }, body: JSON.stringify({ settings }) }), "127.0.0.1", d).then((r) => r!);
+    expect((await put({ BUILDER_MODEL: "m8" }, ORIGIN)).status).toBe(200);
+    expect((await put({ BUILDER_MODEL: "m7" }, "https://evil.example")).status).toBe(403);
+  });
   test("a proxy without X-Forwarded-Proto gets a clear error, and a malformed forwarded host is not a 500", async () => {
     const r = await handleSetup(new Request(`http://other.test/v1/admin/settings`, { method: "PUT", headers: { host: "other.test", origin: OTHER, "content-type": "application/json", cookie: sessionCookie() }, body: JSON.stringify({ settings: { PUBLIC_ORIGIN: OTHER } }) }), "127.0.0.1", d);
     expect(r!.status).toBe(400);
