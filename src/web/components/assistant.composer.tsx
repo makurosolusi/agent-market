@@ -43,7 +43,7 @@ export function AssistantComposer({ busy, signedIn, disabledReason, locked, onSe
   };
   return (
     <form className="border-t bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" onSubmit={(e) => { e.preventDefault(); send(); }}>
-      {off && <p id="composer-off" className="mb-2 text-sm text-muted-foreground">{disabledReason}</p>}
+      {disabledReason && <p id="composer-off" className="mb-2 text-sm text-muted-foreground">{disabledReason}</p>}
       <div className={cn("flex items-end gap-2 rounded-xl border bg-card p-2 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/40", off && "opacity-60")}>
         <textarea ref={el} rows={1} value={text} disabled={off} maxLength={MESSAGE_MAX} aria-label="Message to the assistant" aria-describedby={disabledReason ? "composer-off" : undefined}
           placeholder={locked ? "Not available right now" : placeholder} enterKeyHint="send" onKeyDown={key}
