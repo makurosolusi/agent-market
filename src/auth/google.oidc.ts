@@ -38,7 +38,8 @@ export interface GoogleIdentity { sub: string; email: string; name: string | nul
 
 /** `code` is the error code the callback answers with. */
 export class OidcError extends Error {
-  constructor(readonly code: "token_exchange" | "bad_id_token" | "email_unverified", message: string) {
+  /** `grant` is set when the token endpoint answered invalid_grant (code rejected); `detail` is Google's error_description, if any. */
+  constructor(readonly code: "token_exchange" | "bad_id_token" | "email_unverified", message: string, readonly grant = false, readonly detail = "") {
     super(message);
   }
 }
@@ -100,7 +101,9 @@ export async function googleSignIn(
       redirect_uri: x.cfg.origin + GOOGLE_CALLBACK_PATH, grant_type: "authorization_code", code_verifier: x.verifier,
     }),
   });
-  const t = (await res.json().catch(() => ({}))) as { id_token?: string; error?: string };
-  if (!res.ok || !t.id_token) throw new OidcError("token_exchange", `google token exchange failed: ${res.status} ${t.error ?? "no id_token"}`);
+  const t = (await res.json().catch(() => ({}))) as { id_token?: string; error?: string; error_description?: string };
+  if (!res.ok || !t.id_token) {
+    throw new OidcError("token_exchange", `google token exchange failed: ${res.status} ${t.error ?? "no id_token"}`, t.error === "invalid_grant", t.error_description ?? "");
+  }
   return verifyIdToken(t.id_token, x);
 }

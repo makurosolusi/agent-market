@@ -114,7 +114,7 @@ describe("Google sign-in", () => {
 
   test("PKCE: a wrong code_verifier is refused by the token endpoint and no session is made", async () => {
     const r = await signIn(ann, { mangleTx: (tx) => tx.replace(/^(__Host-oauth_tx=[^.]+)\.[^.]+/, "$1.wrongverifier") });
-    expect(r.status).toBe(502);
+    expect(r.status).toBe(400);
     expect(cookieOf(r, "__Host-session")).toBe("");
   });
 
