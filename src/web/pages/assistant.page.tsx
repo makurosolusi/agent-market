@@ -124,7 +124,7 @@ function AssistantView({ me, scope, base, agent }: { me: Me | null; scope: strin
       <div className="grid min-h-0 flex-1 gap-6 lg:grid-cols-[minmax(0,44rem)_24rem] lg:justify-center">
         <section aria-label="Chat" className={cn("relative min-h-0 flex-col overflow-hidden rounded-xl border bg-card", tab === "chat" ? "flex" : "hidden lg:flex")}>
           {a.restored && !sent && <p className="border-b px-4 py-2 text-xs text-muted-foreground">Picked up where you left off. <button type="button" onClick={clearChat} className="underline">Clear chat</button></p>}
-          <AssistantChat state={state} signedIn={signedIn} admin={isAdmin(me)} offline={!online} canRegenerate={a.canRegenerate} onSend={send} onPrefill={(t) => composer.current?.focus(t)} onRetry={a.regenerate} onNewChat={() => a.clear(state.form)} onRegenerate={a.regenerate}
+          <AssistantChat state={state} signedIn={signedIn} admin={isAdmin(me)} offline={!online} canRegenerate={a.canRegenerate} onSend={send} onPrefill={(t) => composer.current?.focus(t)} onRetry={a.regenerate} onNewChat={() => { if (confirm("Start a new chat? The conversation is cleared; your bot draft is kept.")) a.clear(state.form); }} onRegenerate={a.regenerate}
             onUndo={() => a.dispatch({ type: "undo" })}
             renderProposal={(item) => <ChangeReview item={item} current={version} saving={saving} error={saveErr}
               onAccept={(b, n) => accept(item.id, b, n)} onReject={() => a.dispatch({ type: "proposal", id: item.id, status: "rejected" })} onChange={() => composer.current?.focus("Change: ")} />} />

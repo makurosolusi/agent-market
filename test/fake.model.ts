@@ -31,6 +31,7 @@ const sse = (a: Answer): string => {
 /** What the Anthropic API rejects with a 400 in the messages array, or null when the request is valid. */
 export function strictProblem(messages: { role: string; content: string | Block[] }[]): string | null {
   if (messages[0]?.role !== "user") return "messages: first message must use the \"user\" role";
+  if (messages.at(-1)!.role !== "user") return "messages: the last message must be a user message";
   for (const [i, m] of messages.entries()) {
     if (i && messages[i - 1]!.role === m.role) return "messages: roles must alternate between \"user\" and \"assistant\"";
     if (!m.content.length) return "messages: all messages must have non-empty content";

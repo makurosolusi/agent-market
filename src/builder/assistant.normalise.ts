@@ -1,34 +1,54 @@
-/** Last line of defence before every model call: the messages array is made acceptable to the Messages API whatever the browser stored. */
+/** Last line of defence before every model call, and the one place that pairs tool_use with tool_result. */
 import type { Block, Msg } from "./assistant.history.ts";
 import { ASK_MARK } from "./assistant.prompt.ts";
 
-const blocksOf = (m: Msg): Block[] => (typeof m.content === "string" ? [{ type: "text", text: m.content }] : m.content);
+export const blocksOf = (m: Msg): Block[] => (typeof m.content === "string" ? [{ type: "text", text: m.content }] : m.content);
 const live = (b: Block): boolean => b.type !== "text" || b.text.trim() !== "";
 
+/** What normalising changed (counts only, never text); all zero for a request that was already valid. */
+export interface Fixes { blankBlocks: number; droppedMessages: number; merged: number; stubbed: number; orphanResults: number }
+export const noFixes = (): Fixes => ({ blankBlocks: 0, droppedMessages: 0, merged: 0, stubbed: 0, orphanResults: 0 });
+
 /**
- * Drops empty or whitespace-only text (the API answers 400 "text content blocks must be non-empty"), drops messages left empty,
- * merges neighbours with the same role, starts at a user message, drops tool_results without a tool_use right before them
- * and answers every tool_use with a stub result. Pure; the input is not changed.
+ * The blocks of the user message that follows `prev`: real tool_results for `prev`'s tool_uses first (first answer per id wins),
+ * a non-empty stub for each unanswered tool_use, orphan results dropped, then the rest in order.
  */
-export function normaliseMessages(msgs: Msg[]): Msg[] {
-  const out: { role: Msg["role"]; blocks: Block[] }[] = [];
-  for (const m of msgs) {
-    let blocks = blocksOf(m).filter(live);
-    const prev = out.at(-1);
-    if (m.role === "user") {
-      const uses = prev?.role === "assistant" ? prev.blocks.filter((b) => b.type === "tool_use") : [];
-      const ids = new Set(uses.map((u) => u.id));
-      const answered = new Set(blocks.flatMap((b) => (b.type === "tool_result" && ids.has(b.tool_use_id) ? [b.tool_use_id] : [])));
-      const stubs: Block[] = uses.filter((u) => !answered.has(u.id)).map((u) => ({ type: "tool_result", tool_use_id: u.id, content: ASK_MARK }));
-      blocks = blocks.filter((b) => b.type !== "tool_result" || ids.has(b.tool_use_id));
-      blocks = [...blocks.filter((b) => b.type === "tool_result"), ...stubs, ...blocks.filter((b) => b.type !== "tool_result")];
-    }
-    if (!blocks.length || (!out.length && m.role !== "user")) continue;
-    if (prev?.role === m.role) {
-      prev.blocks.push(...blocks);
-      if (m.role === "user") prev.blocks.sort((a, b) => Number(b.type === "tool_result") - Number(a.type === "tool_result")); // results first, order kept otherwise
-    } else out.push({ role: m.role, blocks });
-  }
-  // A lone user text stays a string like the browser sends it; anything else is blocks.
-  return out.map(({ role, blocks }) => ({ role, content: blocks.length === 1 && blocks[0]!.type === "text" ? (blocks[0] as { text: string }).text : blocks }));
+export function pairToolResults(prev: Msg | undefined, user: Block[], fixes = noFixes()): Block[] {
+  const uses = prev?.role === "assistant" ? blocksOf(prev).filter((b) => b.type === "tool_use") : [];
+  const real = new Map<string, Block>();
+  for (const b of user) if (b.type === "tool_result" && uses.some((u) => u.id === b.tool_use_id) && !real.has(b.tool_use_id)) real.set(b.tool_use_id, b);
+  fixes.orphanResults += user.filter((b) => b.type === "tool_result").length - real.size;
+  const results = uses.map((u): Block => real.get(u.id) ?? (fixes.stubbed++, { type: "tool_result", tool_use_id: u.id, content: ASK_MARK }));
+  return [...results, ...user.filter((b) => b.type !== "tool_result")];
 }
+
+/** A lone text block is sent as a plain string, like the browser stores it. */
+export const compact = (b: Block[]): Msg["content"] => (b.length === 1 && b[0]!.type === "text" ? (b[0] as { text: string }).text : b);
+
+/**
+ * Makes messages acceptable to the Messages API whatever the browser stored: drops empty or whitespace text (a 400 otherwise) and
+ * messages left empty, merges same-role neighbours, starts at a user message, ends on one, and pairs tool calls. Pure.
+ */
+export function normaliseMessages(msgs: Msg[], fixes = noFixes()): Msg[] {
+  const merged: { role: Msg["role"]; blocks: Block[] }[] = [];
+  for (const m of msgs) {
+    const all = blocksOf(m);
+    const blocks = all.filter(live);
+    fixes.blankBlocks += all.length - blocks.length;
+    if (!blocks.length || (!merged.length && m.role !== "user")) { fixes.droppedMessages++; continue; }
+    const prev = merged.at(-1);
+    if (prev?.role === m.role) { prev.blocks.push(...blocks); fixes.merged++; } else merged.push({ role: m.role, blocks });
+  }
+  if (merged.at(-1)?.role === "assistant") { merged.pop(); fixes.droppedMessages++; }
+  const out: Msg[] = [];
+  for (const { role, blocks } of merged) {
+    const b = role === "user" ? pairToolResults(out.at(-1), blocks, fixes) : blocks;
+    out.push({ role, content: compact(b) });
+  }
+  return out;
+}
+
+/** One log line for a request the normaliser had to change, or null. */
+export const describeFixes = (f: Fixes): string | null =>
+  Object.values(f).some((n) => n > 0)
+    ? `blank blocks dropped=${f.blankBlocks} messages dropped=${f.droppedMessages} merged=${f.merged} stubbed results=${f.stubbed} orphan results dropped=${f.orphanResults}` : null;

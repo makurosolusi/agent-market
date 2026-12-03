@@ -4,7 +4,7 @@ import { ASSISTANT_DECLINE, logModeration } from "../db/index.ts";
 import type { AssistantSettings } from "../settings/assistant.settings.ts";
 import type { BotForm } from "../web/lib/builder.form.ts";
 import { prepareHistory, withDraft, type Block, type Msg } from "./assistant.history.ts";
-import { callModel, RequestRejectedError } from "./assistant.model.ts";
+import { callModel, ModelConfigError, RequestRejectedError } from "./assistant.model.ts";
 import { ASSISTANT_TOOLS, DECLINE_MESSAGE, systemPrompt, TOOL_ASK, TOOL_DECLINE, TOOL_UPDATE, type AssistantMode } from "./assistant.prompt.ts";
 import type { Emit } from "./assistant.stream.ts";
 import { applyPatch, checkForm, declineCategory, parseAsk, proposalMeta, reportForModel, summaryOf } from "./assistant.tools.ts";
@@ -94,7 +94,8 @@ export async function runTurn(t: Turn, emit: Emit): Promise<void> {
     const reason = e instanceof ModelError ? e.reason : "The assistant hit an unexpected problem; try again";
     console.error(`assistant: turn for user ${t.userId} failed: ${(e as Error).message.split(t.cfg.apiKey).join("***")}`);
     const rejected = e instanceof RequestRejectedError; // our own request was refused: a retry cannot help
-    emit("error", { code: rejected ? "request_rejected" : "model_error", message: reason, retry: !rejected });
+    const config = e instanceof ModelConfigError;
+    emit("error", { code: rejected ? "request_rejected" : config ? "assistant_config" : "model_error", message: reason, retry: !rejected && !config });
     return;
   }
   if (out.at(-1)?.role === "user") out.pop(); // call limit reached: the unanswered tool call gets a stub result next turn

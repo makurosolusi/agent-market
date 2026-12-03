@@ -28,6 +28,7 @@ export function assistantErrorView(code: string, message: string, retry: boolean
   if (code === "network") return v("Could not reach the market", "Check your connection, then try again. Your chat is kept.", { retry: true, advanced: false });
   if (code === "interrupted") return v("The reply was cut off", "The connection dropped before the assistant finished.", { retry: true, advanced: false });
   if (code === "request_rejected") return v("The assistant could not use this conversation", message || "The AI provider refused it, and trying again will not help. Start a new chat to continue.", { newChat: true });
+  if (code === "assistant_config") return v("The assistant isn't set up correctly", admin ? "The AI provider refused the market's settings. Check the key and model in Admin → Settings." : "An admin needs to check the AI settings. You can still build a bot with the advanced editor.", { settings: admin });
   if (code === "model_error") return v("The AI provider is not answering", "This is usually short-lived. Try again in a moment.", { retry: true, settings: admin });
   return v("Something went wrong", message || "The assistant could not answer.", { retry: retry || code === "http_error" });
 }
