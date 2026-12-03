@@ -361,4 +361,66 @@ export const MIGRATIONS: Migration[] = [
   `
   CREATE INDEX IF NOT EXISTS moderation_log_action ON moderation_log (action, target_id, created_at);
   `,
+  // Division packs: a signed roster of agents pinned by version. Additive; the agent tables are untouched.
+  // member_id is the signed "author/slug" (lower-case), resolved to the live agent on read so a yank or delete shows as "withdrawn".
+  `
+  CREATE TABLE IF NOT EXISTS packs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    author_id INTEGER NOT NULL REFERENCES users(id),
+    slug TEXT NOT NULL,
+    name TEXT NOT NULL,
+    purpose TEXT NOT NULL,
+    category TEXT NOT NULL,
+    tags TEXT NOT NULL DEFAULT '[]',
+    status TEXT NOT NULL DEFAULT 'listed' CHECK (status IN ('listed','unlisted','removed')),
+    latest_version TEXT,
+    downloads_total INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (author_id, slug)
+  );
+  CREATE INDEX IF NOT EXISTS packs_downloads_idx ON packs (status, downloads_total DESC, id DESC);
+  CREATE INDEX IF NOT EXISTS packs_updated_idx ON packs (status, updated_at DESC, id DESC);
+  CREATE INDEX IF NOT EXISTS packs_category_idx ON packs (category);
+
+  CREATE TABLE IF NOT EXISTS pack_versions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    pack_id INTEGER NOT NULL REFERENCES packs(id),
+    version TEXT NOT NULL,
+    name TEXT NOT NULL,
+    purpose TEXT NOT NULL,
+    rules TEXT NOT NULL,
+    changelog TEXT NOT NULL DEFAULT '',
+    signature TEXT NOT NULL,
+    key_id TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    UNIQUE (pack_id, version)
+  );
+  CREATE TABLE IF NOT EXISTS pack_members (
+    pack_version_id INTEGER NOT NULL REFERENCES pack_versions(id),
+    position INTEGER NOT NULL,
+    member_id TEXT NOT NULL,
+    version TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    PRIMARY KEY (pack_version_id, member_id)
+  ) WITHOUT ROWID;
+  -- Why triggers: a pack signature pins name, rules and every member, so a published version never changes (unlike agent_versions there is no yank field).
+  CREATE TRIGGER IF NOT EXISTS pack_versions_immutable BEFORE UPDATE ON pack_versions
+  BEGIN SELECT RAISE(ABORT, 'pack_versions are immutable'); END;
+  CREATE TRIGGER IF NOT EXISTS pack_versions_no_delete BEFORE DELETE ON pack_versions
+  BEGIN SELECT RAISE(ABORT, 'pack_versions are immutable'); END;
+  CREATE TRIGGER IF NOT EXISTS pack_members_immutable BEFORE UPDATE ON pack_members
+  BEGIN SELECT RAISE(ABORT, 'pack_members are immutable'); END;
+  CREATE TRIGGER IF NOT EXISTS pack_members_no_delete BEFORE DELETE ON pack_members
+  BEGIN SELECT RAISE(ABORT, 'pack_members are immutable'); END;
+
+  -- dedupe only, like download_seen: install_hash = sha256(install id); pruned with it; no IP
+  CREATE TABLE IF NOT EXISTS pack_download_seen (
+    day TEXT NOT NULL,
+    pack_id INTEGER NOT NULL,
+    version TEXT NOT NULL,
+    install_hash TEXT NOT NULL,
+    PRIMARY KEY (day, pack_id, version, install_hash)
+  ) WITHOUT ROWID;
+  `,
 ];

@@ -31,7 +31,7 @@ export function SiteFields(p: FieldsProps) {
   return (
     <div className="space-y-3">
       <Field {...p} k="MARKET_NAME" label="Site name" placeholder="Agent Market" />
-      <Field {...p} k="PUBLIC_ORIGIN" label="Public URL" type="url" placeholder="https://market.example.com" hint="Where people reach this market. Used for sign-in redirects and the CSRF check." />
+      <Field {...p} k="PUBLIC_ORIGIN" label="Public URL" type="url" placeholder="https://market.example.com" hint="Where people reach this market. Used for sign-in redirects, the CSRF check, and the links, share previews and sitemap that search engines and chat apps read." />
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { clampLimit } from "./db.page.ts";
 import { sqliteAuthStore } from "./auth.repository.ts";
 import { logModeration } from "./moderation.repository.ts";
 import { setAgentStatus } from "./agents.repository.ts";
+import { setPackStatus } from "./packs.repository.ts";
 import { countActiveSuperAdmins, getUserById, toUser, type User } from "./users.repository.ts";
 
 /** Result of a privileged account action. `forbidden` = an admin acting on a super_admin, or on themselves where banned. */
@@ -53,11 +54,16 @@ export function setUserRole(db: Database, actor: { id: number; role: Role }, tar
     (t) => void db.query("UPDATE users SET role = ? WHERE id = ?").run(role, t.id));
 }
 
-/** Ban: sign-in blocked (by google_sub), sessions/tokens revoked, agents unlisted, reviews and comments hidden. */
+/** Ban: sign-in blocked (by google_sub), sessions/tokens revoked, agents and packs unlisted, reviews and comments hidden. */
 export function banUser(db: Database, actor: { id: number; role: Role }, targetId: number, reason: string): AdminResult {
   return act(db, actor, targetId, "ban", reason, () => true, (t) => {
     db.query("UPDATE users SET banned_at = ?, ban_reason = ? WHERE id = ?").run(nowIso(), reason, t.id);
     for (const a of db.query("SELECT id FROM agents WHERE author_id = ? AND status IN ('listed','review')").all(t.id) as { id: number }[]) setAgentStatus(db, a.id, "unlisted");
+    // Packs too; logged as the admin's change so the author cannot relist them.
+    for (const p of db.query("SELECT id FROM packs WHERE author_id = ? AND status = 'listed'").all(t.id) as { id: number }[]) {
+      setPackStatus(db, p.id, "unlisted");
+      logModeration(db, { actorId: actor.id, action: "pack.unlisted", targetKind: "pack", targetId: p.id, reason: "author banned" });
+    }
     db.query("UPDATE reviews SET hidden_at = COALESCE(hidden_at, ?) WHERE user_id = ?").run(nowIso(), t.id);
     db.query("UPDATE comments SET hidden_at = COALESCE(hidden_at, ?) WHERE user_id = ?").run(nowIso(), t.id);
     // hidden reviews leave the rating

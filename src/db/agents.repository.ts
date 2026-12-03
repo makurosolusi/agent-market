@@ -149,7 +149,9 @@ export interface ListOptions {
 export function listAgents(db: Database, o: ListOptions = {}): Page<Agent> {
   const limit = clampLimit(o.limit);
   const col = SORT_COLUMN[o.sort ?? "downloads"] ?? SORT_COLUMN.downloads;
-  const where = ["a.status = 'listed'", "NOT EXISTS (SELECT 1 FROM agent_lifecycle l WHERE l.agent_id = a.id AND l.archived_at IS NOT NULL)"];
+  const where = ["a.status = 'listed'", "NOT EXISTS (SELECT 1 FROM agent_lifecycle l WHERE l.agent_id = a.id AND l.archived_at IS NOT NULL)",
+    // a bot whose every version is yanked has nothing to hire
+    "EXISTS (SELECT 1 FROM agent_versions v WHERE v.agent_id = a.id AND v.yanked_at IS NULL)"];
   const args: (string | number)[] = [];
   const fts = o.q ? ftsQuery(o.q) : null;
   if (fts) { where.push("a.id IN (SELECT rowid FROM agents_fts WHERE agents_fts MATCH ?)"); args.push(fts); }

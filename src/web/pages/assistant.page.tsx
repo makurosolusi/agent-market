@@ -17,6 +17,7 @@ import { bumpVersion, changesOf, formFromAgent, listingOf, saveEdit, type Bump }
 import { MarketError } from "@/lib/market.client.ts";
 import { navigate } from "@/lib/path.route.ts";
 import { useAsync } from "@/lib/use.async.ts";
+import { BuildTabs } from "@/components/section.tabs.tsx";
 import { Icons } from "@/lib/icons.ts";
 import { cn } from "@/lib/cn.ts";
 
@@ -106,6 +107,7 @@ function AssistantView({ me, scope, base, agent }: { me: Me | null; scope: strin
 
   return (
     <div className="flex h-[calc(100dvh-9rem)] min-h-[32rem] flex-col gap-3">
+      {!agent && state.items.length === 0 && <BuildTabs active="/build" />}
       <AssistantBar title={state.form.title} edit={agent ? { id: agent.id, version } : null} blocking={blocking} checking={signedIn && checking} busy={state.busy} publishing={publishing}
         canPublish={signedIn && !blank} onPublish={publish} onStartOver={startOver} onAdvanced={toAdvanced} onClearChat={clearChat} />
       {!online && <p role="status" className="flex items-center gap-2 rounded-md bg-warn-bg p-2 text-sm text-warn"><Icons.offline aria-hidden className="size-4" />You are offline. Messages can't be sent until you reconnect.</p>}

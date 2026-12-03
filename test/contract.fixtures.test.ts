@@ -10,7 +10,7 @@ import { buildFixtures, FIXTURES_DIR, type FixtureCase } from "../scripts/fixtur
 
 const read = (path: string) => Bun.file(join(FIXTURES_DIR, path));
 const readJson = (path: string) => read(path).json() as Promise<unknown>;
-const allCases = (await readJson("cases.json")) as { id: string; version: string; keyId: string; expect: FixtureCase }[];
+const allCases = ((await readJson("cases.json")) as { kind?: string; id: string; version: string; keyId: string; expect: FixtureCase }[]).filter((c) => c.kind !== "pack");
 const cases = allCases.filter((c) => c.expect !== "bad-index-signature");
 const wellKnown = parseWellKnown(await readJson("api/.well-known/agent-market.json"));
 
@@ -101,8 +101,8 @@ describe("fixtures", () => {
         : route.endsWith("/missing") ? parseError
         : /\/versions\/[^/]+$/.test(route) ? parseSignedManifest
         : parseAgentDetail;
-    const jsonRoutes = Object.entries(routes).filter(([route]) => !route.endsWith("/file"));
-    expect(jsonRoutes.length).toBe(Object.keys(routes).length - cases.length);
+    const jsonRoutes = Object.entries(routes).filter(([route]) => !route.endsWith("/file") && !route.includes("/v1/packs"));
+    expect(jsonRoutes.length).toBe(Object.keys(routes).filter((r) => !r.includes("/v1/packs")).length - cases.length);
     for (const [route, path] of jsonRoutes) {
       const data = await readJson(path);
       expect(() => parserFor(route)(data)).not.toThrow();
