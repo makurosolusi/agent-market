@@ -96,10 +96,10 @@ describe("chat states", () => {
     expect(down).toContain('role="alert"');
     expect(down).toContain("The AI provider is not answering");
     expect(down).toContain(">Retry<");
-    expect(chat(err("daily_limit", false))).toContain("You have used today&#x27;s assistant messages");
-    expect(chat(err("daily_limit", false))).not.toContain(">Retry<");
+    expect(chat(err("message_limit", false))).toContain("You have used today&#x27;s assistant messages");
+    expect(chat(err("message_limit", false))).not.toContain(">Retry<");
     expect(chat(err("assistant_paused", false))).toContain("The assistant is paused for you today");
-    expect(blockedReason(err("daily_limit", false), false)).toBe("You have used today's assistant messages");
+    expect(blockedReason(err("message_limit", false), false)).toBe("You have used today's assistant messages");
     expect(blockedReason(err("model_error", true), false)).toBeNull();
     const notSetUp = chat(err("builder_disabled", false), { admin: true });
     expect(notSetUp).toContain("The assistant is not set up yet");

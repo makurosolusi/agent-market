@@ -1,4 +1,4 @@
-/** Client of POST /v1/builder/chat: the request, the event stream (SSE, with a plain-JSON fallback) and a reader that can be aborted. */
+/** Client of POST /v1/builder/chat: the request, the event stream (SSE) and a reader that can be aborted. */
 import type { LintReport } from "./builder.client.ts";
 import type { Bump } from "./builder.edit.ts";
 import { emptyForm, findingsOf, type BotForm, type Finding } from "./builder.form.ts";
@@ -18,7 +18,8 @@ export type AssistEvent =
   | { type: "done"; messages: HistoryMessage[]; turnsLeft: number | null }
   | { type: "declined"; message: string };
 
-export interface ChatRequest { mode: "create" | "edit"; id?: string; form: BotForm; messages: HistoryMessage[] }
+/** `messages` ends with the new plain user message (1-4000 characters); earlier ones are the `done.messages` of the last turn, unchanged. */
+export interface ChatRequest { mode: "create" | "edit"; form: BotForm; messages: HistoryMessage[] }
 
 const str = (v: unknown, d = "") => (typeof v === "string" ? v : d);
 const strs = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
@@ -75,7 +76,7 @@ export function createSseParser(emit: (event: string, data: Record<string, unkno
 /** Event for a failed HTTP answer; `retry` is true for a flaky server (5xx, 429) and false for a refusal. */
 async function httpError(res: Response): Promise<AssistEvent> {
   const j = await res.json().catch(() => null);
-  const code = str(j?.error?.code, res.status === 401 ? "unauthorized" : "http_error");
+  const code = res.status === 401 ? "unauthorized" : str(j?.error?.code, "http_error");
   return { type: "error", code, message: str(j?.error?.message, `The market answered ${res.status}.`), retry: res.status >= 500 || res.status === 429 };
 }
 
@@ -89,23 +90,17 @@ export async function streamChat(req: ChatRequest, onEvent: (e: AssistEvent) => 
   const wire = (type: string, d: Record<string, unknown>) => out(toEvent(type, d));
   let res: Response;
   try {
-    res = await fetch(CHAT_PATH, { method: "POST", headers: { "content-type": "application/json", accept: "text/event-stream, application/json" }, body: JSON.stringify(req), signal });
+    res = await fetch(CHAT_PATH, { method: "POST", headers: { "content-type": "application/json", accept: "text/event-stream" }, body: JSON.stringify(req), signal });
   } catch (cause) {
     if (signal?.aborted) return;
     return out({ type: "error", code: "network", message: (cause as Error).message, retry: true });
   }
   if (!res.ok) return out(await httpError(res));
   try {
-    if ((res.headers.get("content-type") ?? "").includes("application/json")) {
-      // The proxy did not stream: the whole turn arrives as one JSON list of events.
-      const j = await res.json();
-      for (const e of Array.isArray(j) ? j : (j?.events ?? [])) wire(str(e.event, str(e.type)), e.data ?? e);
-    } else {
-      const parser = createSseParser(wire);
-      const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
-      for (let r = await reader.read(); !r.done; r = await reader.read()) parser.push(r.value);
-      parser.end();
-    }
+    const parser = createSseParser(wire);
+    const reader = res.body!.pipeThrough(new TextDecoderStream()).getReader();
+    for (let r = await reader.read(); !r.done; r = await reader.read()) parser.push(r.value);
+    parser.end();
   } catch (cause) {
     if (signal?.aborted) return;
     return out({ type: "error", code: "interrupted", message: (cause as Error).message, retry: true });

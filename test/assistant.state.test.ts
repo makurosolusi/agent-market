@@ -139,10 +139,11 @@ describe("history trim", () => {
     expect(trimHistory(h, 4)).toEqual(h.slice(1));
   });
 
-  test("requestOf sends mode, edit id, the form and the new message after the history", () => {
+  test("requestOf sends mode, the form and the new message after the history", () => {
     const s = { ...initChat("edit", form("Bot")), history: [{ role: "user", content: "a" }, { role: "assistant", content: "b" }] as HistoryMessage[] };
-    const r = requestOf(s, "c", "me/bot");
-    expect(r).toMatchObject({ mode: "edit", id: "me/bot", form: { title: "Bot" } });
+    const r = requestOf(s, "c");
+    expect(r).toMatchObject({ mode: "edit", form: { title: "Bot" } });
+    expect("id" in r).toBe(false);
     expect(r.messages.at(-1)).toEqual({ role: "user", content: "c" });
     expect(r.messages).toHaveLength(3);
   });
@@ -226,16 +227,9 @@ describe("event stream client", () => {
     });
   });
 
-  test("a plain JSON answer (proxy did not stream) is replayed as events", async () => {
-    const json = { events: [{ event: "text", data: { delta: "x" } }, { event: "done", data: { messages: [], turnsLeft: 1 } }] };
-    await withFetch(() => Promise.resolve(Response.json(json)), async () => {
-      expect((await collect()).map((e) => e.type)).toEqual(["text", "done"]);
-    });
-  });
-
   test("HTTP and network failures become error events; an aborted call reports nothing", async () => {
-    await withFetch(() => Promise.resolve(Response.json({ error: { code: "daily_limit", message: "cap" } }, { status: 429 })), async () => {
-      expect(await collect()).toEqual([{ type: "error", code: "daily_limit", message: "cap", retry: true }]);
+    await withFetch(() => Promise.resolve(Response.json({ error: { code: "message_limit", message: "cap" } }, { status: 429 })), async () => {
+      expect(await collect()).toEqual([{ type: "error", code: "message_limit", message: "cap", retry: true }]);
     });
     await withFetch(() => Promise.resolve(new Response("{}", { status: 401 })), async () => {
       expect(await collect()).toMatchObject([{ type: "error", code: "unauthorized", retry: false }]);
@@ -251,9 +245,9 @@ describe("event stream client", () => {
   });
 
   test("each cause has its own wording: daily cap, paused, not set up, offline", () => {
-    const titles = ["daily_limit", "assistant_paused", "builder_disabled", "network", "model_error", "builder_budget"].map((c) => assistantErrorView(c, "", false, false).title);
+    const titles = ["message_limit", "assistant_paused", "builder_disabled", "network", "model_error", "builder_budget"].map((c) => assistantErrorView(c, "", false, false).title);
     expect(new Set(titles).size).toBe(titles.length);
-    expect(assistantErrorView("daily_limit", "", false, false)).toMatchObject({ retry: false, advanced: true });
+    expect(assistantErrorView("message_limit", "", false, false)).toMatchObject({ retry: false, advanced: true });
     expect(assistantErrorView("builder_disabled", "", false, true)).toMatchObject({ settings: true, notSetUp: true });
     expect(assistantErrorView("builder_disabled", "", false, false).settings).toBe(false);
     expect(assistantErrorView("network", "", false, false).retry).toBe(true);

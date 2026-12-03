@@ -62,8 +62,8 @@ export function trimHistory(messages: HistoryMessage[], max = HISTORY_LIMIT): Hi
 }
 
 /** The request for sending `text` now (the new message goes after the kept history). */
-export const requestOf = (s: ChatState, text: string, id?: string): ChatRequest =>
-  ({ mode: s.mode, ...(id ? { id } : {}), form: s.form, messages: trimHistory([...s.history, { role: "user", content: text }]) });
+export const requestOf = (s: ChatState, text: string): ChatRequest =>
+  ({ mode: s.mode, form: s.form, messages: trimHistory([...s.history, { role: "user", content: text }]) });
 
 const endStream = (items: ChatItem[]): ChatItem[] => items.map((i) => (i.kind === "assistant" && i.streaming ? { ...i, streaming: false } : i));
 const push = (s: ChatState, item: Omit<ChatItem, "id"> & Record<string, unknown>): ChatState =>
