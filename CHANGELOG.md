@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.4] - 2026-12-03
+
+### Fixed
+
+- The build assistant's replies are now shown formatted (bold, lists, code with a Copy button, links, headings, quotes and tables) instead of raw Markdown symbols, also while a reply is still arriving. Only http, https and mailto links are clickable, and nothing in a reply can run as HTML.
+
 ## [0.2.3] - 2026-12-03
 
 ### Fixed
