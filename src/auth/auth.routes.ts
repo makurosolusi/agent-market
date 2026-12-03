@@ -1,15 +1,14 @@
 import type { AuthConfig } from "./auth.config.ts";
 import type { AuthStore } from "./auth.store.ts";
 import { randomId, sha256Hex } from "./auth.crypto.ts";
-import { storeGoogleAvatar } from "./avatar.store.ts";
 import { authorizeUrl, fetchGithubProfile, type Fetch } from "./github.oauth.ts";
-import { GOOGLE_CALLBACK_PATH, googleAuthorizeUrl, googleSignIn, isAuthPath, LEGACY_GOOGLE_CALLBACK_PATH, OidcError, oidcProvider } from "./google.oidc.ts";
-import { jwksCache, type JwksCache } from "./jwks.cache.ts";
-import { blocked, landing, refusal, safeNext, signIn } from "./auth.signin.ts";
+import { GOOGLE_CALLBACK_PATH, googleAuthorizeUrl, isAuthPath, LEGACY_GOOGLE_CALLBACK_PATH, oidcProvider } from "./google.oidc.ts";
+import { badState, googleCallback } from "./google.callback.ts";
+import { blocked, safeNext, signIn } from "./auth.signin.ts";
 import { CLAIM_COOKIE, clearCookie, readCookie, SESSION_COOKIE, setCookie, TX_COOKIE } from "./session.cookie.ts";
 import { authenticate, csrfBlocked, errorResponse } from "./auth.guard.ts";
 import { ipKey, type RateLimiter } from "./rate.limit.ts";
-import { requestOrigin, toPublicOrigin } from "./request.origin.ts";
+import { toPublicOrigin } from "./request.origin.ts";
 
 export interface AuthDeps {
   cfg: AuthConfig;
@@ -26,48 +25,23 @@ export interface AuthDeps {
 
 const TX_TTL_SEC = 600;
 const CLAIM_TTL_SEC = 86_400;
-const jwksByDeps = new WeakMap<AuthDeps, JwksCache>();
 
-/** Browser navigations get a page with a way back to sign-in; API clients keep the JSON error. Logs only the reason and the two origins. */
-function badState(req: Request, d: AuthDeps, reason: "no_cookie" | "state_differs", clear: string): Response {
-  const seen = requestOrigin(req);
-  const mismatch = new URL(seen).host !== new URL(d.cfg.origin).host;
-  console.warn(`auth: bad_state (${reason}, origin_mismatch=${mismatch}): callback seen on ${seen}, PUBLIC_ORIGIN is ${d.cfg.origin}`);
-  if (!(req.headers.get("accept") ?? "").includes("text/html")) return errorResponse(400, "bad_state", "OAuth state mismatch or missing", { "Set-Cookie": clear });
-  return refusal(400, "Sign-in expired", "Sign-in expired or was started on another address. Try again.", [clear], { href: d.cfg.origin + "/login", label: "Back to sign-in" });
-}
+const SENSITIVE = /^\/(auth\/(google|github)\/(login|callback)|api\/auth\/callback\/google)$/;
 
-async function googleCallback(req: Request, d: AuthDeps): Promise<Response> {
-  const url = new URL(req.url);
-  const [state, verifier, nonce, next64] = (readCookie(req, TX_COOKIE) ?? "").split(".");
-  const code = url.searchParams.get("code");
-  const clear = [clearCookie(TX_COOKIE)];
-  if (!state || !verifier || !nonce || !code || url.searchParams.get("state") !== state) {
-    return badState(req, d, !state || !verifier || !nonce ? "no_cookie" : "state_differs", clear[0]!);
-  }
-  const provider = oidcProvider(d.cfg);
-  let jwks = jwksByDeps.get(d);
-  if (!jwks) jwksByDeps.set(d, (jwks = jwksCache(provider.jwksUri, d.fetch, d.now)));
-  let id;
-  try {
-    id = await googleSignIn({ cfg: d.cfg, provider, jwks, fetch: d.fetch, code, verifier, nonce, nowMs: d.now() });
-  } catch (e) {
-    console.error("auth: google login failed:", (e as Error).message);
-    if (e instanceof OidcError && e.code === "email_unverified") return refusal(403, "Email not verified", "Verify the email address of your Google account, then sign in again.", clear);
-    return errorResponse(502, "google_error", "Google sign-in failed", { "Set-Cookie": clear[0]! });
-  }
-  const avatarUrl = d.avatarsDir ? await storeGoogleAvatar(id.picture, d.avatarsDir, d.fetch) : null;
-  const claim = readCookie(req, CLAIM_COOKIE);
-  if (claim) clear.push(clearCookie(CLAIM_COOKIE));
-  // Synchronous from the claim check to the upsert (which deletes the claim), so it is consumed exactly once.
-  const claimSuperAdmin = !!claim && !!d.verifyClaim?.(claim);
-  const user = d.store.upsertGoogleUser({ sub: id.sub, email: id.email, displayName: id.name, avatarUrl, claimSuperAdmin });
-  const next = next64 ? safeNext(Buffer.from(next64, "base64url").toString("utf8"), d.cfg.origin) : null;
-  return blocked(user, clear) ?? signIn(req, d, user, landing(user, next), clear);
-}
-
-/** Handles /auth/* and the Google callback (GOOGLE_CALLBACK_PATH); returns null for other paths. `ip` comes from server.requestIP (behind Caddy: forwarded header). */
+/**
+ * Handles /auth/* and the Google callback (GOOGLE_CALLBACK_PATH); returns null for other paths. `ip` comes from server.requestIP (behind Caddy: forwarded header).
+ * Login and callback answers are never cached or prefetch-replayed and never leak the code in a Referer.
+ */
 export async function handleAuth(req: Request, ip: string, d: AuthDeps): Promise<Response | null> {
+  const res = await route(req, ip, d);
+  if (!res || !SENSITIVE.test(new URL(req.url).pathname)) return res;
+  const headers = new Headers(res.headers); // a copy: Response.redirect headers are immutable
+  headers.set("Cache-Control", "no-store");
+  headers.set("Referrer-Policy", "no-referrer");
+  return new Response(res.body, { status: res.status, headers });
+}
+
+async function route(req: Request, ip: string, d: AuthDeps): Promise<Response | null> {
   const url = new URL(req.url);
   const path = url.pathname;
   if (!isAuthPath(path)) return null;
@@ -91,7 +65,7 @@ export async function handleAuth(req: Request, ip: string, d: AuthDeps): Promise
       status: 302,
       headers: [
         ["Location", googleAuthorizeUrl(d.cfg, oidcProvider(d.cfg), t)],
-        ["Set-Cookie", setCookie(TX_COOKIE, `${t.state}.${t.verifier}.${t.nonce}.${Buffer.from(next).toString("base64url")}`, TX_TTL_SEC)],
+        ["Set-Cookie", setCookie(TX_COOKIE, `${t.state}.${t.verifier}.${t.nonce}.${Buffer.from(next).toString("base64url")}.${now}`, TX_TTL_SEC)],
       ],
     });
   }
