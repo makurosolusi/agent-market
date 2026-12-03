@@ -4,13 +4,31 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-03
+
+Build bots by chatting with an assistant, publish whole divisions, and share good-looking links.
 
 ### Added
 
+- **Build assistant** at `/build`: describe what you need and the assistant asks short questions with suggested replies, fills in a plain-language bot card as you talk, warns about risky abilities, explains check results in plain words with an "Ask assistant to fix" button, and can edit an existing bot by chat with a before-and-after review. Replies stream live; Stop, Regenerate and Undo work; the chat is saved on this device. It only builds and edits bots and politely declines anything else. Publishing stays one click of yours. The full editor is still at `/build/advanced`.
+- **Divisions**: publish a whole team as one signed package (name, purpose, rules and up to 15 bots pinned to versions, yours or other people's public bots). Browse them at `/divisions`, see every member's tools and risk, and hire the whole division in claude-manager in one step. Manage members from the division page (add, remove, reorder, replace) and save to publish the next version. Bot pages show "Part of N divisions". Profile has "My bots" and "My divisions".
+- **Reviews and comments**: signed-in users can rate a bot with 1–5 stars, write a review, and post and edit comments.
+- **Developer console settings** for the assistant: messages per user per day (default 60), declines before a pause (default 5), and whether bots made inside a division chat need approval while review is on. Assistant declines are listed in Dev → Logs without message text.
+- Admins can unlist, remove and relist any division with a reason; an author cannot relist a division an admin unlisted.
 - **Search and share previews.** Every page now carries its own title, description, canonical link and Open Graph / Twitter tags in the HTML itself, so Google, WhatsApp, Telegram, X, Facebook, LinkedIn, Slack, Discord and iMessage show a proper preview. A shared bot page shows that bot's face, name, summary, author and rating on a 1200x630 card.
 - Favicon set, Apple touch icon, web manifest, `robots.txt` and a paged `sitemap.xml`. Private areas (build, profile, admin, dev, setup, sign-in), search results and bots that are not public stay out of search. The "Public URL" setting now also drives these links.
 - The browser tab title follows the page you are on.
+- Division pages get their own share card and are listed in the sitemap.
+
+### Changed
+
+- The Market has two equal sections, Bots and Divisions, with the same search, categories and sort.
+- A bot whose every version is withdrawn no longer shows in listings or search.
+
+### Fixed
+
+- Banning a user also unlists their divisions.
+- Two publishes of the same new division at the same moment no longer fail with a server error.
 
 ## [0.1.0] - 2026-12-03
 
