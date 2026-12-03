@@ -16,6 +16,10 @@ import { sanitiseForm } from "./assistant.tools.ts";
 import type { BuilderDeps } from "./builder.api.ts";
 import { reserveMessage, utcDay } from "./builder.limits.ts";
 
+/** Chat burst: 10 messages at once, refilling 10 per 100 s (6 a minute); the daily message setting is the real budget control. */
+export const ASSISTANT_BURST = 10;
+export const ASSISTANT_WINDOW_MS = 100_000;
+
 export async function handleAssistant(req: Request, d: BuilderDeps): Promise<Response | null> {
   if (req.method !== "POST" || new URL(req.url).pathname !== "/v1/builder/chat") return null;
   const csrf = csrfBlocked(req, d.cfg);
@@ -30,7 +34,7 @@ export async function handleAssistant(req: Request, d: BuilderDeps): Promise<Res
   const history = cleanHistory(body.messages);
   if (!history) return fail(400, "bad_field", "messages must end with a user message of 1-4000 characters", { field: "messages" });
 
-  if (d.limiter && !d.limiter.take(`assistant:${p.user.id}`, d.now())) return fail(429, "rate_limited", "Too many messages in a minute; wait a little and retry");
+  if (d.assistantLimiter && !d.assistantLimiter.take(`assistant:${p.user.id}`, d.now())) return fail(429, "rate_limited", "Too many messages in a minute; wait a little and retry");
   const day = utcDay(d.now());
   const settings = readAssistantSettings(d.db);
   if (countModerationOnDay(d.db, DECLINE_ACTION, p.user.id, day) >= settings.declinesBeforeBlock) {

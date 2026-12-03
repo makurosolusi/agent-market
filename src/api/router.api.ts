@@ -49,6 +49,8 @@ export interface AppDeps {
   builderFetch?: FetchLike;
   /** Burst limiter for drafts (plan: 3 per minute per user). */
   builderLimiter?: RateLimiter;
+  /** Per-user chat limiter for POST /v1/builder/chat. */
+  assistantLimiter?: RateLimiter;
   /** Where sanitised PNG icons live (<data dir>/icons); omitted = icon routes are off. */
   iconsDir?: string;
   /** Process env: env-pinned flags and the settings source shown in /dev › System. Defaults to none. */
@@ -87,7 +89,7 @@ export function createApp(d: AppDeps) {
     if (path.startsWith("/v1/") && (!READ.has(req.method) || path.startsWith("/v1/admin/") || path.startsWith("/v1/dev/"))) {
       if (!d.auth) return apiError(503, "auth_disabled", "Sign-in is not configured on this market");
       const pd = { db: d.db, signer: d.signer, cfg: d.auth.cfg, store: d.store, now, limits };
-      const bd = { db: d.db, cfg: pd.cfg, store: d.store, builder: d.builder ?? null, fetch: d.builderFetch ?? ((u: string, i: RequestInit) => fetch(u, i)), limiter: d.builderLimiter, now };
+      const bd = { db: d.db, cfg: pd.cfg, store: d.store, builder: d.builder ?? null, fetch: d.builderFetch ?? ((u: string, i: RequestInit) => fetch(u, i)), limiter: d.builderLimiter, assistantLimiter: d.assistantLimiter, now };
       const staff = await handleStaffApi(req, { db: d.db, cfg: pd.cfg, store: d.store, now, signer: d.signer, env, onChange: d.onSettingsChange });
       if (staff) return staff;
       const res = (await handlePublish(req, pd)) ?? (await handleLifecycle(req, pd)) ?? (await handleAdmin(req, pd)) ?? (await handleSocial(req, pd)) ?? (await handleBuilder(req, bd)) ?? (await handleAssistant(req, bd))

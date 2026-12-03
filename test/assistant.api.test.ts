@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from "bun:test";
 import { issueToken } from "../src/auth/api.token.ts";
-import { handleAssistant } from "../src/builder/assistant.api.ts";
+import { tokenBucket } from "../src/auth/rate.limit.ts";
+import { ASSISTANT_BURST, ASSISTANT_WINDOW_MS, handleAssistant } from "../src/builder/assistant.api.ts";
 import { callModel } from "../src/builder/assistant.model.ts";
 import { ModelError } from "../src/builder/builder.service.ts";
 import { PING_MS, sseResponse } from "../src/builder/assistant.stream.ts";
@@ -180,6 +181,13 @@ describe("caps and failures", () => {
     expect((await r.json()).error.code).toBe("message_limit");
     now = Date.UTC(2026, 6, 2, 1);
     expect((await chat(say1())).status).toBe(200);
+  });
+
+  test("the chat limiter allows a burst of 10 quick messages, then answers 429 rate_limited", async () => {
+    d.assistantLimiter = tokenBucket(ASSISTANT_BURST, ASSISTANT_WINDOW_MS);
+    for (let i = 0; i < ASSISTANT_BURST; i++) await readEvents(await chat(say1()));
+    const r = await chat(say1());
+    expect([r.status, (await r.json()).error.code]).toEqual([429, "rate_limited"]);
   });
 
   test("default cap is 60 messages", async () => {

@@ -17,6 +17,8 @@ export interface BuilderDeps {
   fetch: FetchLike;
   /** Optional burst limiter keyed by user id (plan: 3 per minute). */
   limiter?: RateLimiter;
+  /** Chat messages per user; roomier than the draft limiter because answers to the assistant's questions come quickly. */
+  assistantLimiter?: RateLimiter;
   now: () => number;
 }
 
