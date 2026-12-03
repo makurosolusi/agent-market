@@ -56,9 +56,9 @@ function Welcome({ edit, signedIn, offline, onPick, onPrefill }: { edit: boolean
 }
 
 /** The conversation: a log with streaming text, tool rows, drafts, questions, proposals and errors; follows the newest text unless you scroll up. */
-export function AssistantChat({ state, signedIn, admin, offline, canRegenerate, onSend, onPrefill, onRetry, onRegenerate, onUndo, renderProposal }: {
+export function AssistantChat({ state, signedIn, admin, offline, canRegenerate, onSend, onPrefill, onRetry, onNewChat, onRegenerate, onUndo, renderProposal }: {
   state: ChatState; signedIn: boolean; admin: boolean; offline: boolean; canRegenerate: boolean;
-  onSend: (t: string) => void; onPrefill?: (t: string) => void; onRetry: () => void; onRegenerate: () => void; onUndo: () => void; renderProposal: (item: Extract<ChatItem, { kind: "proposal" }>) => ReactNode;
+  onSend: (t: string) => void; onPrefill?: (t: string) => void; onRetry: () => void; onNewChat?: () => void; onRegenerate: () => void; onUndo: () => void; renderProposal: (item: Extract<ChatItem, { kind: "proposal" }>) => ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
   const [pinned, setPinned] = useState(true);
@@ -88,7 +88,7 @@ export function AssistantChat({ state, signedIn, admin, offline, canRegenerate, 
         <ol role="log" aria-label="Conversation with the assistant" aria-live="off" aria-busy={state.busy} className="space-y-4">
           {state.items.map((it) => (
             <ItemRow key={it.id} item={it} divider={divider === it.id} running={state.busy && it === last} undoable={it.id === lastUndoable && !state.busy} activeAsk={!state.busy && it === lastAsk && !it.answered}
-              admin={admin} onSend={onSend} onRetry={onRetry} onUndo={onUndo} renderProposal={renderProposal} />
+              admin={admin} onSend={onSend} onRetry={onRetry} onNewChat={onNewChat} onUndo={onUndo} renderProposal={renderProposal} />
           ))}
           {waiting && (
             <li className="ml-10 flex items-center gap-2 text-sm text-muted-foreground">
@@ -111,9 +111,9 @@ export function AssistantChat({ state, signedIn, admin, offline, canRegenerate, 
   );
 }
 
-function ItemRow({ item, divider, running, undoable, activeAsk, admin, onSend, onRetry, onUndo, renderProposal }: {
+function ItemRow({ item, divider, running, undoable, activeAsk, admin, onSend, onRetry, onNewChat, onUndo, renderProposal }: {
   item: ChatItem; divider: boolean; running: boolean; undoable: boolean; activeAsk: boolean; admin: boolean;
-  onSend: (t: string) => void; onRetry: () => void; onUndo: () => void; renderProposal: (i: Extract<ChatItem, { kind: "proposal" }>) => ReactNode;
+  onSend: (t: string) => void; onRetry: () => void; onNewChat?: () => void; onUndo: () => void; renderProposal: (i: Extract<ChatItem, { kind: "proposal" }>) => ReactNode;
 }) {
   const row = (() => {
     switch (item.kind) {
@@ -123,7 +123,7 @@ function ItemRow({ item, divider, running, undoable, activeAsk, admin, onSend, o
       case "draft": return <DraftRow item={item} canUndo={undoable} onUndo={onUndo} />;
       case "ask": return <AskRow item={item} active={activeAsk} onPick={onSend} />;
       case "notice": return <NoticeRow item={item} />;
-      case "error": return <ErrorRow item={item} admin={admin} onRetry={onRetry} />;
+      case "error": return <ErrorRow item={item} admin={admin} onRetry={onRetry} onNewChat={onNewChat} />;
       case "proposal": return <li className="ml-10">{renderProposal(item)}</li>;
     }
   })();

@@ -1,5 +1,6 @@
 /** Chat history from the browser: structure check, trim to the last N messages keeping tool pairs, repair of unanswered tool calls. */
-import { ASK_MARK, TOOL_ASK, TOOL_DECLINE, TOOL_UPDATE } from "./assistant.prompt.ts";
+import { blocksOf, compact, pairToolResults } from "./assistant.normalise.ts";
+import { TOOL_ASK, TOOL_DECLINE, TOOL_UPDATE } from "./assistant.prompt.ts";
 
 export type Block =
   | { type: "text"; text: string }
@@ -21,7 +22,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 
 function cleanBlock(b: unknown): Block | null {
   if (!isObj(b)) return null;
-  if (b.type === "text" && typeof b.text === "string") return { type: "text", text: b.text.slice(0, BLOCK_TEXT_MAX) };
+  if (b.type === "text" && typeof b.text === "string") return !b.text.trim() ? null : { type: "text", text: b.text.slice(0, BLOCK_TEXT_MAX) };
   if (b.type === "tool_use" && typeof b.id === "string" && ID_RE.test(b.id) && typeof b.name === "string" && TOOLS.includes(b.name))
     return { type: "tool_use", id: b.id, name: b.name, input: isObj(b.input) ? b.input : {} };
   if (b.type === "tool_result" && typeof b.tool_use_id === "string" && ID_RE.test(b.tool_use_id))
@@ -35,7 +36,7 @@ export function cleanHistory(raw: unknown): Msg[] | null {
   const out: Msg[] = [];
   for (const m of raw.slice(-HISTORY_MAX * 2)) { // the oldest are never sent anyway
     if (!isObj(m) || (m.role !== "user" && m.role !== "assistant")) return null;
-    if (typeof m.content === "string") out.push({ role: m.role, content: m.content.slice(0, BLOCK_TEXT_MAX) });
+    if (typeof m.content === "string") { if (m.content.trim() || m === raw.at(-1)) out.push({ role: m.role, content: m.content.slice(0, BLOCK_TEXT_MAX) }); }
     else if (Array.isArray(m.content)) {
       const blocks = m.content.slice(0, BLOCKS_MAX).map(cleanBlock).filter((b): b is Block => !!b);
       if (blocks.length) out.push({ role: m.role, content: blocks });
@@ -45,8 +46,6 @@ export function cleanHistory(raw: unknown): Msg[] | null {
   return last?.role === "user" && typeof last.content === "string" && last.content.trim() && last.content.length <= MESSAGE_MAX ? out : null;
 }
 
-const blocksOf = (m: Msg): Block[] => (typeof m.content === "string" ? [{ type: "text", text: m.content }] : m.content);
-const toolUses = (m: Msg): Extract<Block, { type: "tool_use" }>[] => (m.role === "assistant" ? blocksOf(m).filter((b) => b.type === "tool_use") : []);
 const sizeOf = (m: Msg): number => (typeof m.content === "string" ? m.content.length : JSON.stringify(m.content).length);
 const isPlainUser = (m: Msg) => m.role === "user" && (typeof m.content === "string" || blocksOf(m).every((b) => b.type === "text"));
 
@@ -63,19 +62,8 @@ export function prepareHistory(msgs: Msg[]): Msg[] {
   const out: Msg[] = [];
   for (const m of tail) {
     const prev = out.at(-1);
-    const answered = new Set(blocksOf(m).flatMap((b) => (b.type === "tool_result" ? [b.tool_use_id] : [])));
-    const uses = prev ? toolUses(prev) : [];
-    if (m.role === "user" && uses.length) {
-      const stubs: Block[] = uses.filter((u) => !answered.has(u.id)).map((u) => ({ type: "tool_result", tool_use_id: u.id, content: ASK_MARK }));
-      const live = new Set(uses.map((u) => u.id));
-      const rest = blocksOf(m).filter((b) => b.type !== "tool_result" || live.has(b.tool_use_id));
-      out.push({ role: "user", content: [...rest.filter((b) => b.type === "tool_result"), ...stubs, ...rest.filter((b) => b.type !== "tool_result")] });
-    } else if (m.role === "user") {
-      out.push(typeof m.content === "string" ? m : { role: "user", content: blocksOf(m).filter((b) => b.type === "text") });
-    } else {
-      if (prev?.role === "assistant") continue; // two assistant messages in a row: keep the first
-      out.push(m);
-    }
+    if (m.role === "user") out.push({ role: "user", content: compact(pairToolResults(prev, blocksOf(m))) });
+    else if (prev?.role !== "assistant") out.push(m); // two assistant messages in a row: keep the first
   }
   return out;
 }

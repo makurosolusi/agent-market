@@ -221,7 +221,7 @@ describe("caps and failures", () => {
 
   test("a provider that never answers is given up on after the timeout", async () => {
     const m = fakeModel([{ content: [], hang: true }]);
-    const err = await callModel(d.builder!, m.fetch, { system: "s", tools: [], messages: [] }, new AbortController().signal, () => {}, 20).catch((e) => e);
+    const err = await callModel(d.builder!, m.fetch, { system: "s", tools: [], messages: [{ role: "user", content: "hi" }] }, new AbortController().signal, () => {}, 20).catch((e) => e);
     expect(err).toBeInstanceOf(ModelError);
     expect(err.reason).toContain("too long");
     expect(m.seen).toHaveLength(1); // no retry past the deadline

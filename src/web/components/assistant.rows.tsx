@@ -65,7 +65,7 @@ export const NoticeRow = ({ item }: { item: Of<"notice"> }) => (
 );
 
 /** A failed reply in its own words, with Retry and the other things that make sense for that cause. */
-export function ErrorRow({ item, admin, onRetry, children }: { item: Of<"error">; admin: boolean; onRetry: () => void; children?: ReactNode }) {
+export function ErrorRow({ item, admin, onRetry, onNewChat, children }: { item: Of<"error">; admin: boolean; onRetry: () => void; onNewChat?: () => void; children?: ReactNode }) {
   const v = assistantErrorView(item.code, item.message, item.retry, admin);
   return (
     <li role="alert" className="ml-10 rounded-xl border border-danger/30 bg-danger-bg p-3 text-sm text-danger">
@@ -73,6 +73,7 @@ export function ErrorRow({ item, admin, onRetry, children }: { item: Of<"error">
       <p className="mt-1 break-words">{v.body}</p>
       <div className="mt-2 flex flex-wrap gap-2">
         {v.retry && <button type="button" onClick={onRetry} className={cn(btn, "border border-current")}><Icons.retry aria-hidden className="size-4" />Retry</button>}
+        {v.newChat && onNewChat && <button type="button" onClick={onNewChat} className={cn(btn, "border border-current")}><Icons.retry aria-hidden className="size-4" />Start a new chat</button>}
         {v.signIn && <a href={loginHref("/build")} className={cn(btn, "border border-current")}><Icons.signIn aria-hidden className="size-4" />Sign in</a>}
         {v.advanced && <a href="/build/advanced" className={cn(btn, "border border-current")}>Open the advanced editor</a>}
         {v.settings && <a href="/admin/settings" className={cn(btn, "underline")}>Open Admin → Settings</a>}

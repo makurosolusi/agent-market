@@ -28,11 +28,31 @@ const sse = (a: Answer): string => {
   return out + ev({ type: "message_delta", delta: { stop_reason: a.stop ?? "end_turn" }, usage: { output_tokens: a.usage?.output_tokens ?? 50 } }) + ev({ type: "message_stop" });
 };
 
+/** What the Anthropic API rejects with a 400 in the messages array, or null when the request is valid. */
+export function strictProblem(messages: { role: string; content: string | Block[] }[]): string | null {
+  if (messages[0]?.role !== "user") return "messages: first message must use the \"user\" role";
+  if (messages.at(-1)!.role !== "user") return "messages: the last message must be a user message";
+  for (const [i, m] of messages.entries()) {
+    if (i && messages[i - 1]!.role === m.role) return "messages: roles must alternate between \"user\" and \"assistant\"";
+    if (!m.content.length) return "messages: all messages must have non-empty content";
+    const blocks = typeof m.content === "string" ? [{ type: "text", text: m.content } as Block] : m.content;
+    if (blocks.some((b) => b.type === "text" && !b.text.trim())) return "messages: text content blocks must be non-empty";
+    const uses = messages[i - 1]?.role === "assistant" && typeof messages[i - 1]!.content !== "string" ? (messages[i - 1]!.content as Block[]).filter((b) => b.type === "tool_use") : [];
+    const results = blocks.filter((b) => b.type === "tool_result");
+    if (results.some((r) => r.type === "tool_result" && !uses.some((u) => u.type === "tool_use" && u.id === r.tool_use_id))) return "messages: tool_result without a tool_use in the previous message";
+    if (uses.some((u) => u.type === "tool_use" && !results.some((r) => r.type === "tool_result" && r.tool_use_id === u.id))) return "messages: tool_use without a tool_result right after it";
+    if (results.length && blocks.findIndex((b) => b.type !== "tool_result") >= 0 && blocks.findLastIndex((b) => b.type === "tool_result") > blocks.findIndex((b) => b.type !== "tool_result")) return "messages: tool_result blocks must come first";
+  }
+  return null;
+}
+
 /** Answers each call with the next script entry (the last one repeats). `stream: false` answers plain JSON like a proxy that cannot stream. */
 export function fakeModel(script: Answer[], o: { stream?: boolean } = {}) {
   const seen: Seen[] = [];
   const fetch: FetchLike = async (_url, init) => {
     seen.push({ body: JSON.parse(String(init.body)), headers: init.headers as Record<string, string>, signal: init.signal });
+    const bad = strictProblem(seen.at(-1)!.body.messages);
+    if (bad) return Response.json({ type: "error", error: { type: "invalid_request_error", message: bad } }, { status: 400 });
     const a = script[Math.min(seen.length - 1, script.length - 1)]!;
     if (a.hang) return new Promise<Response>((_, rej) => init.signal?.addEventListener("abort", () => rej(new DOMException("aborted", "AbortError"))));
     if (a.status) return Response.json({ error: { message: "provider says no" } }, { status: a.status });
