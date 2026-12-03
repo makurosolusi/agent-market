@@ -2,6 +2,7 @@
 import type { BuilderConfig } from "./builder.limits.ts";
 import { modelHeaders, ModelError, providerReason, type FetchLike } from "./builder.service.ts";
 import type { Block, Msg } from "./assistant.history.ts";
+import { normaliseMessages } from "./assistant.normalise.ts";
 
 export interface ModelAnswer {
   content: Block[];
@@ -14,12 +15,19 @@ export interface ModelRequest { system: string; tools: readonly unknown[]; messa
 type Json = Record<string, any>;
 const scrub = (c: Pick<BuilderConfig, "apiKey">, s: string): string => (c.apiKey ? s.split(c.apiKey).join("***") : s);
 
+/** The provider refused our request itself (4xx other than 408/429): sending it again unchanged can never work. */
+export class RequestRejectedError extends ModelError {}
+export const REJECTED_REASON = "The AI provider could not accept this conversation, and trying again will not help. Start a new chat to continue";
+
+/** Empty text blocks (a streamed text that never got a delta) would make the next request a 400, so they never enter the answer. */
+const nonEmpty = (b: Block): boolean => b.type !== "text" || b.text.trim() !== "";
+
 function fromJson(j: Json): ModelAnswer {
   const content = (Array.isArray(j.content) ? j.content : []) as Json[];
   const blocks = content.flatMap((b): Block[] =>
     b.type === "text" && typeof b.text === "string" ? [{ type: "text", text: b.text }]
     : b.type === "tool_use" ? [{ type: "tool_use", id: String(b.id), name: String(b.name), input: b.input && typeof b.input === "object" ? b.input : {} }] : []);
-  return { content: blocks, stopReason: String(j.stop_reason ?? ""), inputTokens: j.usage?.input_tokens ?? 0, outputTokens: j.usage?.output_tokens ?? 0 };
+  return { content: blocks.filter(nonEmpty), stopReason: String(j.stop_reason ?? ""), inputTokens: j.usage?.input_tokens ?? 0, outputTokens: j.usage?.output_tokens ?? 0 };
 }
 
 /** Assembles Anthropic SSE events (`data: {...}` lines) into one answer. */
@@ -68,7 +76,7 @@ async function fromStream(body: ReadableStream<Uint8Array>, onText: (d: string) 
     if (e instanceof ModelError) e.usage ??= { inputTokens: ans.inputTokens, outputTokens: ans.outputTokens };
     throw e;
   }
-  ans.content = blocks.filter((b): b is Block => !!b);
+  ans.content = blocks.filter((b): b is Block => !!b && nonEmpty(b));
   return ans;
 }
 
@@ -90,7 +98,7 @@ export async function callModel(c: BuilderConfig, doFetch: FetchLike, req: Model
 async function callOnce(c: BuilderConfig, doFetch: FetchLike, req: ModelRequest, signal: AbortSignal, onText: (d: string) => void): Promise<ModelAnswer> {
   const init: RequestInit = {
     method: "POST", headers: modelHeaders(c), signal,
-    body: JSON.stringify({ model: c.model, max_tokens: c.maxOutputTokens, system: req.system, tools: req.tools, tool_choice: { type: "auto" }, messages: req.messages, stream: true }),
+    body: JSON.stringify({ model: c.model, max_tokens: c.maxOutputTokens, system: req.system, tools: req.tools, tool_choice: { type: "auto" }, messages: normaliseMessages(req.messages), stream: true }),
   };
   let res: Response;
   try {
@@ -102,6 +110,7 @@ async function callOnce(c: BuilderConfig, doFetch: FetchLike, req: ModelRequest,
   }
   if (!res.ok) {
     const why = await providerReason(res, c.apiKey);
+    if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) throw new RequestRejectedError(`model API answered ${res.status}${why ? `: ${why}` : ""}`, REJECTED_REASON);
     throw new ModelError(`model API answered ${res.status}${why ? `: ${why}` : ""}`, `The AI provider rejected the request (${res.status})${why ? `: ${why}` : ""}`);
   }
   let ans: ModelAnswer;

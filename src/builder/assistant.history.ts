@@ -21,7 +21,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 
 function cleanBlock(b: unknown): Block | null {
   if (!isObj(b)) return null;
-  if (b.type === "text" && typeof b.text === "string") return { type: "text", text: b.text.slice(0, BLOCK_TEXT_MAX) };
+  if (b.type === "text" && typeof b.text === "string") return !b.text.trim() ? null : { type: "text", text: b.text.slice(0, BLOCK_TEXT_MAX) };
   if (b.type === "tool_use" && typeof b.id === "string" && ID_RE.test(b.id) && typeof b.name === "string" && TOOLS.includes(b.name))
     return { type: "tool_use", id: b.id, name: b.name, input: isObj(b.input) ? b.input : {} };
   if (b.type === "tool_result" && typeof b.tool_use_id === "string" && ID_RE.test(b.tool_use_id))
@@ -35,7 +35,7 @@ export function cleanHistory(raw: unknown): Msg[] | null {
   const out: Msg[] = [];
   for (const m of raw.slice(-HISTORY_MAX * 2)) { // the oldest are never sent anyway
     if (!isObj(m) || (m.role !== "user" && m.role !== "assistant")) return null;
-    if (typeof m.content === "string") out.push({ role: m.role, content: m.content.slice(0, BLOCK_TEXT_MAX) });
+    if (typeof m.content === "string") { if (m.content.trim() || m === raw.at(-1)) out.push({ role: m.role, content: m.content.slice(0, BLOCK_TEXT_MAX) }); }
     else if (Array.isArray(m.content)) {
       const blocks = m.content.slice(0, BLOCKS_MAX).map(cleanBlock).filter((b): b is Block => !!b);
       if (blocks.length) out.push({ role: m.role, content: blocks });
