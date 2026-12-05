@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- Creating a new bot listing now has its own limit of 20 per hour, separate from the 20 per hour for publishing versions and packs, so a whole division can be published in one go.
+
 ## [0.2.4] - 2026-12-03
 
 ### Fixed

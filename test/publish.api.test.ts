@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test } from "bun:test";
+import { writeLimits } from "../src/auth/write.limit.ts";
 import { issueToken } from "../src/auth/api.token.ts";
 import { createReport, getIndex, getAgent, getVersion, listModerationLog } from "../src/db/index.ts";
 import { handleAdmin } from "../src/publish/admin.api.ts";
@@ -214,5 +215,30 @@ describe("publish", () => {
     expect((await (await adm("GET", "/v1/admin/reports", "mia")).json()).items).toHaveLength(0);
     expect((await adm("POST", `/v1/admin/reports/${id}/resolve`, "mia", { outcome: "dismissed" })).status).toBe(404);
     expect(listModerationLog(d.db).items.map((e) => e.action)).toContain("report-dismissed");
+  });
+});
+
+describe("write buckets", () => {
+  const create = (slug: string) => pub("POST", "/v1/agents", "alice", { ...listing, slug });
+
+  test("new listings and publishes have separate caps", async () => {
+    d.limits = writeLimits({ create: 2, publish: 2 });
+    expect((await create("bot-a")).status).toBe(201);
+    expect((await create("bot-b")).status).toBe(201);
+    const over = await create("bot-c");
+    expect(over.status).toBe(429);
+    expect((await over.json()).error.message).toContain("2 create actions");
+    // creating drained only the create bucket
+    expect((await publish("1.0.0", "alice", "bot-a")).status).not.toBe(429);
+    expect((await publish("1.0.1", "alice", "bot-a")).status).not.toBe(429);
+    expect((await publish("1.0.2", "alice", "bot-a")).status).toBe(429);
+    expect((await create("bot-d")).status).toBe(429);
+  });
+
+  test("publishing versions does not consume the create bucket", async () => {
+    d.limits = writeLimits({ create: 1, publish: 1 });
+    expect((await publish("1.0.0")).status).not.toBe(429);
+    expect((await publish("1.0.1")).status).toBe(429);
+    expect((await create("bot-a")).status).toBe(201);
   });
 });

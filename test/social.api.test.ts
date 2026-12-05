@@ -117,9 +117,9 @@ describe("rate limits and routing", () => {
     expect((await send("POST", `${A}/comments`, "sam", { body: "fine" })).status).toBe(201);
   });
 
-  test("publish cap applies to listing creation", async () => {
+  test("create cap applies to listing creation", async () => {
     m.stop();
-    await boot(writeLimits({ publish: 1 }));
+    await boot(writeLimits({ create: 1 }));
     const mk = (slug: string) => send("POST", "/v1/agents", "rita", { slug, title: "T", summary: "S", category: "review", tags: [], license: "MIT" });
     expect((await mk("one")).status).toBe(201);
     expect((await mk("two")).status).toBe(429);
