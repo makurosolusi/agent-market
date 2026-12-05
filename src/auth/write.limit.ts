@@ -1,10 +1,10 @@
 import { errorResponse } from "./auth.guard.ts";
 import { tokenBucket, type RateLimiter } from "./rate.limit.ts";
 
-export type WriteKind = "review" | "comment" | "report" | "publish";
+export type WriteKind = "review" | "comment" | "report" | "publish" | "create";
 
 /** Per-user caps per hour (burst = cap, refilled evenly). */
-export const WRITE_CAPS: Record<WriteKind, number> = { review: 20, comment: 30, report: 10, publish: 20 };
+export const WRITE_CAPS: Record<WriteKind, number> = { review: 20, comment: 30, report: 10, publish: 20, create: 20 };
 const WINDOW_MS = 3_600_000;
 
 /** Per-user write limits; `check` returns the 429 response to send, or null when the call may go on. */
