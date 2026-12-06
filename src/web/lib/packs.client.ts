@@ -1,4 +1,4 @@
-import type { PackDetail, PackListResponse, PackSummary } from "../../contract/contract.pack.ts";
+import type { PackDetail, RosterEntry, PackListResponse, PackSummary } from "../../contract/contract.pack.ts";
 import { parsePackDetail, parsePackList } from "../../contract/contract.pack.validate.ts";
 import { sendJson } from "./account.client.ts";
 
@@ -16,6 +16,8 @@ export interface PackView { pack: PackDetail; moderation: PackModeration | null 
 export interface PublishPackBody {
   slug: string; version: string; name: string; purpose: string; rules: string; category: string; tags: string[]; changelog: string;
   members: { id: string; version: string }[];
+  /** The full team; send it back unchanged (packaged seats following `members`) so an edit does not drop bundled and Claude Code seats. */
+  roster?: RosterEntry[];
 }
 
 const qs = (o: object) => {

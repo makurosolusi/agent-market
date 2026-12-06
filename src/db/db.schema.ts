@@ -423,4 +423,22 @@ export const MIGRATIONS: Migration[] = [
     PRIMARY KEY (day, pack_id, version, install_hash)
   ) WITHOUT ROWID;
   `,
+  // A division version's full team (packaged, bundled and Claude Code seats). A new table, not a column on pack_versions, so
+  // CREATE IF NOT EXISTS keeps the entry idempotent; versions published before it simply have no rows. listing_id is the lower-case "author/slug" of a packaged seat.
+  `
+  CREATE TABLE IF NOT EXISTS pack_roster (
+    pack_version_id INTEGER NOT NULL REFERENCES pack_versions(id),
+    position INTEGER NOT NULL,
+    name TEXT NOT NULL,
+    source TEXT NOT NULL CHECK (source IN ('packaged','bundled','claude-code')),
+    listing_id TEXT,
+    version TEXT,
+    role TEXT,
+    PRIMARY KEY (pack_version_id, position)
+  ) WITHOUT ROWID;
+  CREATE TRIGGER IF NOT EXISTS pack_roster_immutable BEFORE UPDATE ON pack_roster
+  BEGIN SELECT RAISE(ABORT, 'pack_roster is immutable'); END;
+  CREATE TRIGGER IF NOT EXISTS pack_roster_no_delete BEFORE DELETE ON pack_roster
+  BEGIN SELECT RAISE(ABORT, 'pack_roster is immutable'); END;
+  `,
 ];
