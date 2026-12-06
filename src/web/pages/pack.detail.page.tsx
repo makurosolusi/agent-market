@@ -10,6 +10,7 @@ import { navigate, packHref } from "@/lib/path.route.ts";
 import { useAsync } from "@/lib/use.async.ts";
 import { ErrorState, StatusPage } from "@/components/state.views.tsx";
 import { isAdmin } from "@/components/require.role.tsx";
+import { teamSeats } from "@/lib/packs.team.ts";
 import { PackMembers } from "@/components/pack.members.tsx";
 import { ManageMembers } from "@/components/pack.manage.tsx";
 import { ModerationBar, OwnerBar } from "@/components/pack.status.tsx";
@@ -47,6 +48,7 @@ interface Viewer { me: Me; moderation: PackModeration; onChanged: () => void }
 /** A loaded division: header, purpose, rules, members (cards, or the editor for the author), versions and the hire hint. `viewer` adds the author's or an admin's controls. */
 export function PackDetailView({ pack, marketUrl, viewer, startManaging = false }: { pack: PackDetail; marketUrl: string; viewer?: Viewer; startManaging?: boolean }) {
   const [picked, setManaging] = useState<boolean | null>(null);
+  const seats = teamSeats(pack);
   const withdrawn = pack.memberList.filter((m) => m.status === "withdrawn");
   const owner = viewer?.me.handle === pack.author.handle;
   const managing = picked ?? (startManaging && owner);
@@ -86,10 +88,10 @@ export function PackDetailView({ pack, marketUrl, viewer, startManaging = false 
           {pack.rules ? <p className="rounded-xl border bg-card p-4 text-sm whitespace-pre-wrap">{pack.rules}</p> : <p className="text-sm text-muted-foreground">This division sets no shared rules.</p>}
         </section>
         <section aria-labelledby="members-h">
-          <h2 id="members-h" className={H2}>{managing ? "Manage members" : `Members (${pack.memberList.length})`}</h2>
+          <h2 id="members-h" className={H2}>{managing ? "Manage members" : `Members (${seats.length})`}</h2>
           {managing && viewer
             ? <ManageMembers me={viewer.me} pack={pack} onDiscard={leave} onSaved={() => { leave(); viewer.onChanged(); }} />
-            : <PackMembers members={pack.memberList} />}
+            : <PackMembers seats={seats} />}
         </section>
         <section aria-labelledby="versions-h">
           <h2 id="versions-h" className={H2}>Versions</h2>

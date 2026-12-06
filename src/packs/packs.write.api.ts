@@ -2,6 +2,7 @@
 import { csrfBlocked, requireAuth } from "../auth/auth.guard.ts";
 import { isAdmin, type Role } from "../auth/roles.ts";
 import { ContractError, KEBAB, obj, oneOf, str } from "../contract/contract.check.ts";
+import { parseRoster } from "../contract/contract.pack.validate.ts";
 import { PACK_NAME_MAX, PACK_PURPOSE_MAX, PACK_RULES_MAX } from "../contract/contract.pack.ts";
 import { getPack, lastPackStatusActor, logModeration, myPacks, setPackStatus, updatePackListing, type PackStatus } from "../db/index.ts";
 import { fail, failFrom, readBody, type PublishDeps } from "../publish/publish.http.ts";
@@ -56,6 +57,7 @@ async function postPack(d: PublishDeps, user: User, b: Record<string, unknown>):
     rules: b.rules === undefined ? "" : str(b.rules, "rules", { min: 0, max: PACK_RULES_MAX }),
     changelog: typeof b.changelog === "string" ? b.changelog.slice(0, 2000) : "",
     category: b.category === undefined ? undefined : category(b.category), tags: b.tags === undefined ? undefined : tagsOf(b.tags), members,
+    roster: b.roster === undefined ? undefined : parseRoster(b.roster),
   }, new Date(d.now()));
   if (!out.ok) return failFrom(out.error);
   return Response.json({ id: `${out.pack.authorHandle}/${out.pack.slug}`, version: out.version.version, status: out.pack.status, warnings: out.warnings }, { status: out.created ? 201 : 200 });

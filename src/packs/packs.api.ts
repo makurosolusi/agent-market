@@ -48,7 +48,7 @@ function detailApi(req: Request, db: Database, author: string, slug: string, vie
   const actor = viewer ? lastPackStatusActor(db, p.id) : null;
   const moderation = viewer ? { status: p.status, by: actor !== null && actor !== p.authorId ? ("admin" as const) : ("author" as const) } : undefined;
   const body: PackDetail & { moderation?: { status: PackRow["status"]; by: "author" | "admin" } } = {
-    ...toPackSummary(p), ...(moderation ? { moderation } : {}), rules: v.rules, versions: listPackVersions(db, p.id, DETAIL_VERSIONS),
+    ...toPackSummary(p), ...(moderation ? { moderation } : {}), rules: v.rules, ...(v.roster ? { roster: v.roster } : {}), versions: listPackVersions(db, p.id, DETAIL_VERSIONS),
     memberList: memberViews(db, v.id).map(({ iconKind, iconRef, ratingAvg, ratingCount, ...m }) => ({
       ...m, icon: iconOf({ iconKind, iconRef }), rating: { average: ratingCount > 0 ? ratingAvg : null, count: ratingCount },
     })),
@@ -65,7 +65,7 @@ function manifestApi(req: Request, db: Database, author: string, slug: string, v
   if (inst instanceof Response) return inst;
   const m: SignedPackManifest = {
     id: `${p.authorHandle}/${p.slug}`, version: v.version, division: { name: v.name, purpose: v.purpose, rules: v.rules },
-    members: v.members, createdAt: v.createdAt, keyId: v.keyId, signature: v.signature,
+    members: v.members, ...(v.roster ? { roster: v.roster } : {}), createdAt: v.createdAt, keyId: v.keyId, signature: v.signature,
   };
   const res = jsonEtag(req, m, CACHE.manifest);
   if (req.method === "GET" && res.status === 200) recordPackDownload(db, { packId: p.id, version: v.version, installId: inst.installId });

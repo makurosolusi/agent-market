@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import type { PackMember } from "../contract/contract.pack.ts";
+import type { PackMember, RosterEntry } from "../contract/contract.pack.ts";
 import { dayOf, nowIso } from "./db.open.ts";
 import { clampLimit, decodeCursor, toPage, type Page } from "./db.page.ts";
 
@@ -42,6 +42,8 @@ export interface PackVersionRow {
   keyId: string;
   createdAt: string;
   members: PackMember[];
+  /** The full team; undefined for versions published without one. */
+  roster?: RosterEntry[];
 }
 
 export interface MemberRow {
@@ -65,6 +67,7 @@ export interface NewPackVersion {
   rules: string;
   changelog: string;
   members: PackMember[];
+  roster?: RosterEntry[];
   signature: string;
   keyId: string;
   createdAt: string;
@@ -79,7 +82,9 @@ const MEMBER_JOIN = `FROM pack_members m
 const GONE = "(a.id IS NULL OR a.status = 'removed' OR l.deleted_at IS NOT NULL OR av.id IS NULL OR av.yanked_at IS NOT NULL)";
 
 const SELECT = `SELECT p.*, u.handle AS author_handle, u.verified_at, pv.id AS version_id,
-  (SELECT count(*) FROM pack_members m WHERE m.pack_version_id = pv.id) AS member_count,
+  (SELECT count(*) FROM pack_roster r WHERE r.pack_version_id = pv.id)
+    + (SELECT count(*) FROM pack_members m WHERE m.pack_version_id = pv.id AND NOT EXISTS
+        (SELECT 1 FROM pack_roster r WHERE r.pack_version_id = pv.id AND r.source = 'packaged' AND r.listing_id = m.member_id)) AS member_count,
   EXISTS (SELECT 1 ${MEMBER_JOIN} WHERE m.pack_version_id = pv.id AND ${GONE}) AS withdrawn
   FROM packs p JOIN users u ON u.id = p.author_id LEFT JOIN pack_versions pv ON pv.pack_id = p.id AND pv.version = p.latest_version`;
 
@@ -164,10 +169,16 @@ export function myPacks(db: Database, authorId: number, limit = 50): PackRow[] {
 const membersOf = (db: Database, versionId: number): PackMember[] =>
   db.query("SELECT member_id AS id, version, sha256 FROM pack_members WHERE pack_version_id = ? ORDER BY position").all(versionId) as PackMember[];
 
+/** The stored team of a version, in order; undefined when it was published without one. */
+export function rosterOf(db: Database, versionId: number): RosterEntry[] | undefined {
+  const rows = db.query("SELECT name, source, listing_id, version, role FROM pack_roster WHERE pack_version_id = ? ORDER BY position").all(versionId) as any[];
+  return rows.length ? rows.map((r) => ({ name: r.name, source: r.source, ...(r.listing_id ? { listingId: r.listing_id } : {}), ...(r.version ? { version: r.version } : {}), ...(r.role ? { role: r.role } : {}) })) : undefined;
+}
+
 // rows come straight from SELECT; shape is fixed by the schema
 const toVersion = (db: Database, r: any): PackVersionRow => ({
   id: r.id, packId: r.pack_id, version: r.version, name: r.name, purpose: r.purpose, rules: r.rules, changelog: r.changelog,
-  signature: r.signature, keyId: r.key_id, createdAt: r.created_at, members: membersOf(db, r.id),
+  signature: r.signature, keyId: r.key_id, createdAt: r.created_at, members: membersOf(db, r.id), roster: rosterOf(db, r.id),
 });
 
 export function getPackVersion(db: Database, packId: number, version: string): PackVersionRow | null {
@@ -191,6 +202,8 @@ export function insertPackVersion(db: Database, v: NewPackVersion): PackVersionR
     const id = Number(res.lastInsertRowid);
     const ins = db.query("INSERT INTO pack_members (pack_version_id, position, member_id, version, sha256) VALUES (?, ?, ?, ?, ?)");
     v.members.forEach((m, i) => ins.run(id, i, m.id, m.version, m.sha256));
+    const insRoster = db.query("INSERT INTO pack_roster (pack_version_id, position, name, source, listing_id, version, role) VALUES (?, ?, ?, ?, ?, ?, ?)");
+    v.roster?.forEach((e, i) => insRoster.run(id, i, e.name, e.source, e.listingId ?? null, e.version ?? null, e.role ?? null));
     db.query("UPDATE packs SET latest_version = ?, name = ?, purpose = ?, updated_at = ? WHERE id = ?").run(v.version, v.name, v.purpose, v.createdAt, v.packId);
     // the handle is part of the public author/slug id, so it freezes at the first published version (agents do the same)
     db.query("UPDATE users SET handle_locked_at = COALESCE(handle_locked_at, ?) WHERE id = (SELECT author_id FROM packs WHERE id = ?)").run(v.createdAt, v.packId);

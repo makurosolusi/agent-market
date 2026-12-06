@@ -5,6 +5,8 @@ import { MarketError } from "@/lib/market.client.ts";
 import { publishPack } from "@/lib/packs.client.ts";
 import { autoChangelog, changeLines, diffRoster } from "@/lib/packs.diff.ts";
 import { formFromPack, packFindings, publishBody, type DraftMember } from "@/lib/packs.form.ts";
+import { FixedSeats } from "@/components/pack.members.tsx";
+import { rosterForSave } from "@/lib/packs.team.ts";
 import { MembersEditor } from "@/components/pack.members.editor.tsx";
 import { SaveBar } from "@/components/pack.save.bar.tsx";
 import { ConfirmDialog, type ConfirmSpec } from "@/pages/admin/staff.layout.tsx";
@@ -38,7 +40,7 @@ export function ManageMembers({ me, pack, onSaved, onDiscard }: { me: Me; pack: 
   const save = () => {
     if (findings.length) return;
     setBusy(true); setVersionError(null);
-    publishPack(me.handle, publishBody(form)).then(
+    publishPack(me.handle, { ...publishBody(form), roster: rosterForSave(pack.roster, members) }).then(
       () => { toast(`Changes saved. Published as v${version}.`); onSaved(); },
       (e: Error) => {
         if (e instanceof MarketError && e.status === 409) setVersionError(`${e.message} Open the release details and pick another number.`);
@@ -52,6 +54,7 @@ export function ManageMembers({ me, pack, onSaved, onDiscard }: { me: Me; pack: 
     <div className="space-y-4 pb-24">
       <p className="text-sm text-muted-foreground">Add, remove, reorder or replace bots. Nothing changes for anyone until you save; people who already hired this division keep what they hired.</p>
       <MembersEditor members={members} onChange={setMembers} error={lines.length > 0 ? findings.find((f) => f.field === "members")?.message : null} />
+      <FixedSeats entries={(pack.roster ?? []).filter((e) => e.source !== "packaged")} />
       <SaveBar lines={lines} version={version} onVersion={setVersion} versionError={versionError ?? findings.find((f) => f.field === "version")?.message ?? null}
         problem={problem} busy={busy} onSave={save} onDiscard={() => (lines.length === 0 ? onDiscard() : setConfirm({ title: "Discard your changes?", body: "The division stays as it is now.", confirmLabel: "Discard changes", danger: true, onConfirm: onDiscard }))} />
       <ConfirmDialog spec={confirm} onClose={() => setConfirm(null)} />

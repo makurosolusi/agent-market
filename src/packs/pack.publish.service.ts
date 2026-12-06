@@ -1,7 +1,7 @@
 /** Pack publish pipeline: member rules -> scan -> sign -> store. No HTTP here. */
 import type { Database } from "bun:sqlite";
 import { agentId, KEBAB, SEMVER, SHA256_HEX } from "../contract/contract.check.ts";
-import { canonicalPackBytes, PACK_MEMBERS_MAX, type PackManifest, type PackMember } from "../contract/contract.pack.ts";
+import { canonicalPackBytes, PACK_MEMBERS_MAX, type PackManifest, type PackMember, type RosterEntry } from "../contract/contract.pack.ts";
 import { createPack, getAgent, getPack, getVersion, insertPackVersion, logModeration, packVersionNames, updatePackListing, type PackRow, type PackVersionRow } from "../db/index.ts";
 import { semverGreater } from "../publish/agent.lint.ts";
 import { scanAgent } from "../publish/agent.scan.ts";
@@ -22,6 +22,8 @@ export interface PackPublishInput {
   tags?: string[];
   /** `sha256` is optional: when given it must equal the server's row (a stale client is told). */
   members: { id: string; version: string; sha256?: string }[];
+  /** The full team (already shape-checked); every packaged seat must be one of `members`. Stored per version, not signed. */
+  roster?: RosterEntry[];
 }
 export type PackOutcome = { ok: true; pack: PackRow; version: PackVersionRow; created: boolean; warnings: string[] } | { ok: false; error: PublishError };
 
@@ -53,6 +55,22 @@ function resolveMembers(db: Database, input: PackPublishInput): PackMember[] | P
   return out;
 }
 
+/** The first roster seat that names a packaged bot outside `members` (or at another version, or twice), as a 400; null when the roster is consistent. */
+function checkRoster(roster: RosterEntry[], members: PackMember[]): PackOutcome | null {
+  const pinned = new Map(members.map((m) => [m.id, m.version]));
+  const seen = new Set<string>();
+  for (const [i, e] of roster.entries()) {
+    if (e.source !== "packaged") continue;
+    const field = `roster[${i}].listingId`;
+    const id = e.listingId!;
+    if (!pinned.has(id)) return err(400, "roster_mismatch", `roster[${i}] (${e.name}) points at ${id}, which is not in members`, field);
+    if (e.version !== undefined && e.version !== pinned.get(id)) return err(400, "roster_mismatch", `roster[${i}] (${e.name}) says ${id}@${e.version} but members pins ${pinned.get(id)}`, `roster[${i}].version`);
+    if (seen.has(id)) return err(400, "roster_mismatch", `${id} appears twice in the roster`, field);
+    seen.add(id);
+  }
+  return null;
+}
+
 /** Validates, signs and stores a new immutable pack version (creating the pack on the first one). Throws only on infrastructure errors. */
 export async function publishPack(db: Database, signer: Signer, input: PackPublishInput, now = new Date()): Promise<PackOutcome> {
   if (!KEBAB.test(input.slug)) return err(400, "bad_field", "slug must be kebab-case", "slug");
@@ -63,6 +81,8 @@ export async function publishPack(db: Database, signer: Signer, input: PackPubli
 
   const members = resolveMembers(db, input);
   if (!Array.isArray(members)) return members;
+  const badRoster = input.roster && checkRoster(input.roster, members);
+  if (badRoster) return badRoster;
 
   // The purpose and rules become part of a manager's prompt, so they get the bot scan.
   const scan = scanAgent(`${input.purpose}\n${input.rules}`);
@@ -86,7 +106,7 @@ export async function publishPack(db: Database, signer: Signer, input: PackPubli
     if (newer) return err(409, "version_not_higher", `version must be higher than ${newer}`, "version");
     const pack = current ?? createPack(db, { authorId: input.authorId, slug: input.slug, name: input.name, purpose: input.purpose, category: input.category!, tags: input.tags });
     if (current && (input.category || input.tags)) updatePackListing(db, pack.id, { category: input.category, tags: input.tags });
-    const version = insertPackVersion(db, { packId: pack.id, version: input.version, name: input.name, purpose: input.purpose, rules: input.rules, changelog: input.changelog, members, signature, keyId: signer.keyId, createdAt });
+    const version = insertPackVersion(db, { packId: pack.id, version: input.version, name: input.name, purpose: input.purpose, rules: input.rules, changelog: input.changelog, members, roster: input.roster?.length ? input.roster : undefined, signature, keyId: signer.keyId, createdAt });
     if (scan.verdict === "warn") logModeration(db, { actorId: input.authorId, action: "publish.flagged", targetKind: "pack", targetId: pack.id, reason: "scan-warn" });
     return { ok: true, pack: getPack(db, input.authorHandle, input.slug)!, version, created: !current, warnings };
   })();
