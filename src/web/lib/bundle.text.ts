@@ -1,5 +1,8 @@
 import type { BundleFile } from "../../contract/contract.types.ts";
 
+/** First claude-manager release that installs Agent Skill bundles; older clients refuse them as a bad signature. */
+export const BUNDLE_MIN_CLIENT_VERSION = "3.15.0";
+
 export type DiffLine = { kind: "same" | "add" | "del"; text: string };
 
 /** Longest product of line counts we diff cell by cell; beyond it the middle is shown as a plain replace. */
