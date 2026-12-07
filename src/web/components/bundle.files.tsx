@@ -23,8 +23,8 @@ export function CodeChip() {
 
 const CHANGE_WORD: Record<FileChange, string> = { new: "new", changed: "changed", same: "" };
 
-/** Files of one version as a path tree; selecting a file opens it in the viewer (and its diff when `previous` has an older copy). */
-export function BundleFiles({ agentId, version, files, previous }: { agentId: string; version: string; files: BundleFile[]; previous?: { version: string; files: BundleFile[] } }) {
+/** Files of one version as a path tree (`admin`: read bodies through the staff route, for queued versions); selecting a file opens it in the viewer (and its diff when `previous` has an older copy). */
+export function BundleFiles({ agentId, version, files, previous, admin }: { agentId: string; version: string; files: BundleFile[]; previous?: { version: string; files: BundleFile[] }; admin?: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
   const [diff, setDiff] = useState(false);
   const sorted = [...files].sort((a, b) => a.path.localeCompare(b.path));
@@ -59,8 +59,8 @@ export function BundleFiles({ agentId, version, files, previous }: { agentId: st
             {canDiff && <button type="button" className="min-h-11 rounded-md border px-3 hover:bg-surface-hover" onClick={() => setDiff(!diff)}>{diff ? "Show file" : `Show changes since v${previous.version}`}</button>}
           </p>
           {diff && canDiff
-            ? <DiffViewer oldUrl={bundleFileUrl(agentId, previous.version, shown.path)} newUrl={bundleFileUrl(agentId, version, shown.path)} path={shown.path} />
-            : <CodeViewer url={bundleFileUrl(agentId, version, shown.path)} path={shown.path} />}
+            ? <DiffViewer oldUrl={bundleFileUrl(agentId, previous.version, shown.path, admin)} newUrl={bundleFileUrl(agentId, version, shown.path, admin)} path={shown.path} />
+            : <CodeViewer url={bundleFileUrl(agentId, version, shown.path, admin)} path={shown.path} />}
         </div>
       )}
     </div>

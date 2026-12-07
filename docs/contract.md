@@ -36,7 +36,9 @@ An agent may ship one Agent Skill next to `agent.md`. The signed manifest then c
 - **Content.** UTF-8 text only, no NUL bytes. Extensions: .md .txt .json .yaml .yml .mjs .js .cjs .ts .py .sh .ps1 .css .html .svg. Mode `0644` or `0755`.
 - **Caps.** At most 256 KiB per file, 32 files, 1 MiB in total (`MAX_BUNDLE_FILES`, `MAX_BUNDLE_BYTES`). `SKILL.md` is required.
 - **SKILL.md lint (publish-time server rule, not part of the wire format).** `name` equals the agent name and the agent's `skills` lists it. Forbidden frontmatter keys: `allowed-tools`, `hooks`, `disable-model-invocation: true`, `context`, `agent`. Inline command blocks (`` !`cmd` ``) are refused.
-- `AgentSummary.hasCode` says the latest version has script files that run on the user's machine; `files` also appears on version entries.
+- `AgentSummary.hasCode` says the latest version has script files that run on the user's machine. `files` (`BundleFile[]`) appears on `AgentDetail`, on each of its `versions[]` entries and on the `SignedManifest` (signed); list cards carry `hasCode` only.
+- **Publish and lint.** `POST /v1/publish/lint` and `POST /v1/agents/{a}/{s}/versions` take `files: [{path, content, mode?}]` next to `agentMd` (`content` is the UTF-8 text, `mode` defaults to `0644`). Both answer `bundleWarnings` (non-blocking notes on the bundle) next to the usual `warnings`. A bundle with code is never listed at once: the publish answers `202` with `status: "review"`, `reasons` containing `contains-code`, and the stored `files` (`path`, `size`, `sha256`, `mode`); an admin then approves or rejects it in the review queue.
+- **File route.** `GET /v1/agents/{author}/{slug}/versions/{v}/files/{path...}` serves one file as `text/plain; charset=utf-8` with `X-Content-Type-Options: nosniff` and `Cache-Control: public, max-age=31536000, immutable`. The path is only a database key (`..` or an encoded traversal is 404), a hidden (queued or rejected) version is 404, and it counts no download. Admins read hidden versions through the admin route below.
 
 ## Read API
 
@@ -89,6 +91,7 @@ Admin routes (role `admin` or `super_admin` from `GET /v1/me`; anyone else gets 
 | `POST /v1/comments/{id}/hide` · `/unhide` · `POST /v1/reviews/{id}/hide` · `/unhide` | Optional `reason` |
 | `GET /v1/admin/categories` · `PUT /v1/admin/categories/{slug}` `{label, botIcon?, sort?, hidden?}` | All categories with `sort` and `hidden`; PUT creates or changes one (204) |
 | `POST /v1/admin/agents/{a}/{s}/restore` | Undeletes a bot deleted in the last 30 days: previous status back, the `deleted by ...` revocation dropped (clients see it vanish from `revoked[]`). 409 `not_restorable` after the window or when not deleted |
+| `GET /v1/admin/agents/{a}/{s}/versions/{v}/files` · `.../files/{path...}` | The review queue's code viewer: `{files: BundleFile[]}`, or one file as `text/plain; charset=utf-8`, `nosniff`, `Cache-Control: no-store`. Any version, queued and rejected included; same traversal-safe 404s as the public file route |
 | `PUT /v1/admin/featured` `{ids: ["author/slug", ...]}` | Replaces the featured list in that order; an unknown or unlisted id is 404 and nothing changes |
 
 Super admin routes (`super_admin` only; admins and users get 403). Every change writes a `moderation_log` row (settings by key name, never the value):

@@ -5,9 +5,14 @@ export type DiffLine = { kind: "same" | "add" | "del"; text: string };
 /** Longest product of line counts we diff cell by cell; beyond it the middle is shown as a plain replace. */
 const MAX_CELLS = 4_000_000;
 
-/** URL of one bundle file (`path` may contain slashes; each segment is encoded). */
-export function bundleFileUrl(agentId: string, version: string, path: string): string {
-  return `/v1/agents/${agentId}/versions/${encodeURIComponent(version)}/files/${path.split("/").map(encodeURIComponent).join("/")}`;
+/** URL of one bundle file (`path` may contain slashes; each segment is encoded). `admin` reads through the staff route, which also serves queued versions. */
+export function bundleFileUrl(agentId: string, version: string, path: string, admin = false): string {
+  return `${bundleListUrl(agentId, version, admin)}/${path.split("/").map(encodeURIComponent).join("/")}`;
+}
+
+/** URL of one version's file list and the base of its file URLs. */
+export function bundleListUrl(agentId: string, version: string, admin = false): string {
+  return `/v1/${admin ? "admin/" : ""}agents/${agentId}/versions/${encodeURIComponent(version)}/files`;
 }
 
 /** Fetches one file as text; throws with the operation and status on failure. */
