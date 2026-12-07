@@ -3,6 +3,7 @@ export * from "./db.page.ts";
 export * from "./users.repository.ts";
 export * from "./agents.repository.ts";
 export * from "./versions.repository.ts";
+export * from "./version.files.repository.ts";
 export * from "./queue.repository.ts";
 export * from "./revocations.repository.ts";
 export * from "./downloads.repository.ts";

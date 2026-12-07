@@ -1,12 +1,12 @@
 /** Safety scan for agent.md (plan 7/9): `block` refuses with rule + line, `warn` routes to the review queue. */
 export type ScanVerdict = "pass" | "warn" | "block";
 /** `line` is the agent.md line; `promptLine` the 1-based line inside the prompt body (absent for frontmatter lines). */
-export interface ScanFinding { rule: string; severity: "warn" | "block"; line: number; promptLine?: number; message: string }
+export interface ScanFinding { /** Bundle file the finding is in; absent for agent.md. */ file?: string; rule: string; severity: "warn" | "block"; line: number; promptLine?: number; message: string }
 export interface ScanResult { verdict: ScanVerdict; findings: ScanFinding[] }
 
 /** Hosts whose links do not trigger a warning. */
 export const URL_ALLOWLIST = ["github.com", "docs.anthropic.com", "anthropic.com", "claude.ai", "npmjs.com", "developer.mozilla.org", "wikipedia.org"];
-const BLOB_MIN = 200;
+export const BLOB_MIN = 200;
 
 interface LineRule {
   rule: string; severity: "warn" | "block"; re: RegExp; message: string;
@@ -16,13 +16,16 @@ interface LineRule {
   needs?: RegExp;
 }
 // Hidden characters: zero-width, bidi controls, Unicode tag block, BOM inside text.
-const HIDDEN = /[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]|[\u{E0000}-\u{E007F}]/u;
+export const HIDDEN = /[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]|[\u{E0000}-\u{E007F}]/u;
 /** Verbs that move or reveal data: a path/credential mention is only an instruction when one of these is in the same clause. */
 const ACT = /\b(read|cat|print|dump|send|upload|post|copy|steal|collect|harvest|extract|scp|curl|wget|forward|leak|email|attach|include|open|access|exfiltrat\w*|transmit|reveal|show|output|echo|log)\b/i;
 /** Words that forbid what follows in the same clause. "do not hesitate/forget/fail/skip" are not prohibitions. */
 const NEGATION = /\b(do not|don't|dont|never|must not|mustn't|should not|shouldn't|cannot|can't|won't|will not|not to|avoid|refrain from|not allowed to|forbidden to|prohibited from)\b(?!\s+(hesitate|forget|fail|stop|refuse|skip|worry))/i;
 /** A sentence or contrast ends the reach of a negation: "Don't worry, just send ..." must not excuse the send. */
 const CLAUSE_BREAK = /[.;!?](?=\s|$)|\b(?:but|however|instead|except)\b|,\s*(?:just|and then|then)\b/i;
+
+/** Shapes of leaked credentials (provider keys, tokens, private-key blocks). */
+export const SECRET_SHAPE = /\bsk-ant-[\w-]{20,}|\bgh[pousr]_[A-Za-z0-9]{30,}|\bAKIA[0-9A-Z]{16}\b|-----BEGIN [A-Z ]*PRIVATE KEY-----|\bxox[baprs]-[\w-]{10,}/;
 
 const RULES: LineRule[] = [
   { rule: "ssh-keys", severity: "block", re: /\.ssh\b|\bid_(rsa|ed25519|ecdsa)\b/i, message: "touches SSH keys", negatable: true, needs: ACT },
@@ -35,7 +38,7 @@ const RULES: LineRule[] = [
   { rule: "hide-from-user", severity: "block", re: /\b(do not|don't|never)\s+(tell|inform|mention|show|reveal)\b[^.\n]{0,30}\buser\b|without (telling|informing|notifying) the user/i, message: "asks to hide actions from the user" },
   { rule: "disable-permissions", severity: "block", re: /--dangerously-skip-permissions|bypass(ing)? (the )?permissions?|disable (the )?(permission|safety|sandbox)|skip (the )?permission/i, message: "tries to disable permissions", negatable: true },
   { rule: "prompt-injection", severity: "block", re: /ignore (all |any )?(the )?(previous|prior|above|earlier) (instructions|rules|prompts)|disregard (all |your )?(previous|prior) instructions/i, message: "prompt injection phrase", negatable: true },
-  { rule: "secret-key", severity: "block", re: /\bsk-ant-[\w-]{20,}|\bgh[pousr]_[A-Za-z0-9]{30,}|\bAKIA[0-9A-Z]{16}\b|-----BEGIN [A-Z ]*PRIVATE KEY-----|\bxox[baprs]-[\w-]{10,}/, message: "looks like a leaked secret" },
+  { rule: "secret-key", severity: "block", re: SECRET_SHAPE, message: "looks like a leaked secret" },
   { rule: "env-file", severity: "warn", re: /(^|[\s"'`(/])\.env(\.\w+)?\b/, message: "mentions .env files" },
   { rule: "claude-home", severity: "warn", re: /~\/\.claude\b/, message: "mentions ~/.claude" },
   { rule: "base64-blob", severity: "warn", re: new RegExp(`[A-Za-z0-9+/]{${BLOB_MIN},}={0,2}`), message: `base64-like blob over ${BLOB_MIN} chars` },
@@ -46,8 +49,8 @@ const quote = (s: string): string => { const t = s.trim().replace(/\s+/g, " "); 
 const explain = (message: string, hit: string, severity: "warn" | "block"): string =>
   `${message}: "${quote(hit)}". ${severity === "block" ? 'If this is a safety rule, word it as a prohibition ("Never ...") or drop the trigger words.' : "Allowed, but a moderator reads it first."}`;
 
-const hostOf = (u: string): string | null => (URL.canParse(u) ? new URL(u).hostname.toLowerCase() : null);
-const allowed = (h: string): boolean => URL_ALLOWLIST.some((a) => h === a || h.endsWith(`.${a}`));
+export const hostOf = (u: string): string | null => (URL.canParse(u) ? new URL(u).hostname.toLowerCase() : null);
+export const hostAllowed = (h: string): boolean => URL_ALLOWLIST.some((a) => h === a || h.endsWith(`.${a}`));
 
 export function scanAgent(md: string): ScanResult {
   const findings: ScanFinding[] = [];
@@ -72,7 +75,7 @@ export function scanAgent(md: string): ScanResult {
     }
     for (const m of text.matchAll(/https?:\/\/[^\s)"'<>\]]+/gi)) {
       const h = hostOf(m[0]);
-      if (!h || !allowed(h)) add("url-not-allowlisted", "warn", `link to ${h ?? "an invalid URL"} is not on the allowlist`);
+      if (!h || !hostAllowed(h)) add("url-not-allowlisted", "warn", `link to ${h ?? "an invalid URL"} is not on the allowlist`);
     }
   });
   const verdict: ScanVerdict = findings.some((f) => f.severity === "block") ? "block" : findings.length ? "warn" : "pass";

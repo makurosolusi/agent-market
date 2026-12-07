@@ -441,4 +441,21 @@ export const MIGRATIONS: Migration[] = [
   CREATE TRIGGER IF NOT EXISTS pack_roster_no_delete BEFORE DELETE ON pack_roster
   BEGIN SELECT RAISE(ABORT, 'pack_roster is immutable'); END;
   `,
+  // Agent Skill bundle files of a version (SKILL.md, scripts, references). A new table, not columns on agent_versions, so versions
+  // published before it simply have no rows. Why triggers: the signed manifest pins every file's path, size and sha256, so they never change.
+  `
+  CREATE TABLE IF NOT EXISTS agent_version_files (
+    version_id INTEGER NOT NULL REFERENCES agent_versions(id),
+    path TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    mode TEXT NOT NULL CHECK (mode IN ('0644','0755')),
+    body TEXT NOT NULL,
+    PRIMARY KEY (version_id, path)
+  ) WITHOUT ROWID;
+  CREATE TRIGGER IF NOT EXISTS agent_version_files_immutable BEFORE UPDATE ON agent_version_files
+  BEGIN SELECT RAISE(ABORT, 'agent_version_files are immutable'); END;
+  CREATE TRIGGER IF NOT EXISTS agent_version_files_no_delete BEFORE DELETE ON agent_version_files
+  BEGIN SELECT RAISE(ABORT, 'agent_version_files are immutable'); END;
+  `,
 ];
