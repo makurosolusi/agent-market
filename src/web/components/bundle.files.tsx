@@ -2,7 +2,7 @@ import { useState } from "react";
 import { FileCode, TriangleAlert } from "lucide-react";
 import type { BundleFile } from "../../contract/contract.types.ts";
 import { byteSize } from "@/lib/format.ts";
-import { bundleFileUrl, changeOf, type FileChange } from "@/lib/bundle.text.ts";
+import { BUNDLE_MIN_CLIENT_VERSION, bundleFileUrl, changeOf, type FileChange } from "@/lib/bundle.text.ts";
 import { CodeViewer, DiffViewer } from "@/components/code.viewer.tsx";
 import { cn } from "@/lib/cn.ts";
 
@@ -33,6 +33,7 @@ export function BundleFiles({ agentId, version, files, previous, admin }: { agen
   let lastDir = "";
   return (
     <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">Needs claude-manager {BUNDLE_MIN_CLIENT_VERSION} or newer</p>
       <ul className="divide-y rounded-xl border bg-card text-sm">
         {sorted.map((f) => {
           const slash = f.path.lastIndexOf("/"), dir = f.path.slice(0, slash + 1), ch = changeOf(f, previous?.files);

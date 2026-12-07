@@ -28,6 +28,13 @@ describe("bundle UI", () => {
     expect(withFiles).not.toContain("border-l");
   });
 
+  test("every bundle version states the minimum claude-manager, a single-file one does not", () => {
+    const NEEDS = "Needs claude-manager 3.15.0 or newer";
+    expect(renderToStaticMarkup(<AgentDetailView agent={detail} extras={extras} marketUrl={MARKET} />)).not.toContain(NEEDS);
+    expect(renderToStaticMarkup(<AgentDetailView agent={{ ...detail, files: [FILES[0]!] }} extras={extras} marketUrl={MARKET} />)).toContain(NEEDS);
+    expect(renderToStaticMarkup(<AgentDetailView agent={{ ...detail, files: FILES, hasCode: true }} extras={extras} marketUrl={MARKET} />)).toContain(NEEDS);
+  });
+
   test("a docs-only bundle lists its files without the code warning", () => {
     const docs = renderToStaticMarkup(<AgentDetailView agent={{ ...detail, files: [FILES[0]!] }} extras={extras} marketUrl={MARKET} />);
     expect(docs).toContain(">Files<");
