@@ -4,6 +4,7 @@ import { findAgent } from "../api/agents.api.ts";
 import { iconOf, toSummary } from "../api/agents.map.ts";
 import type { Agent } from "../db/index.ts";
 import { clip, pageTitle } from "./seo.title.ts";
+import { botBody, notFoundBody } from "./seo.body.ts";
 import type { PageMeta, Site } from "./seo.html.ts";
 import type { OgCard } from "./seo.og.card.ts";
 
@@ -27,7 +28,7 @@ export async function botCard(a: Agent, siteName: string, readIcon: (sha: string
   };
 }
 
-const UNAVAILABLE = (site: Site): PageMeta => ({ title: pageTitle("Bot not found", site.name), description: `This bot is not available on ${site.name}.`, noindex: true });
+const UNAVAILABLE = (site: Site): PageMeta => ({ title: pageTitle("Bot not found", site.name), description: `This bot is not available on ${site.name}.`, noindex: true, status: 404, body: notFoundBody() });
 
 /** Meta for `/market/{author}/{slug}`. */
 export function botMeta(db: Database, site: Site, author: string, slug: string): PageMeta {
@@ -46,6 +47,6 @@ export function botMeta(db: Database, site: Site, author: string, slug: string):
   };
   return {
     title: pageTitle(`${a.title} by @${s.author.handle}`, site.name), description, path,
-    share: { image: botImagePath(a, site.name), alt: `${a.title}: ${clip(a.summary, 80)}` }, jsonLd: [ld],
+    share: { image: botImagePath(a, site.name), alt: `${a.title}: ${clip(a.summary, 80)}` }, jsonLd: [ld], body: botBody(a),
   };
 }

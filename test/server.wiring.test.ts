@@ -136,11 +136,12 @@ describe("src/server.ts route table", () => {
     expect((await fetch(`${base}/v1/icons`, h)).status).toBe(401);
   });
 
-  test("every page path serves the app's HTML (the client renders 404s); API paths keep answering JSON", async () => {
+  test("every page path serves the app's HTML (unknown ones with a 404 status); API paths keep answering JSON", async () => {
     const pages = ["/", "/market", "/market/acme/code-reviewer", "/build", "/profile", "/profile/bots", "/admin", "/admin/settings", "/dev/users", "/bots", "/faces", "/about", "/login?next=%2Fbuild", "/setup", "/no-such-page"];
     for (const p of pages) {
       const r = await fetch(`${base}${p}`, { redirect: "manual" });
-      expect([p, r.status, r.headers.get("content-type")?.split(";")[0]]).toEqual([p, 200, "text/html"]);
+      const status = p === "/market/acme/code-reviewer" || p === "/no-such-page" ? 404 : 200; // unknown bot / unknown route
+      expect([p, r.status, r.headers.get("content-type")?.split(";")[0]]).toEqual([p, status, "text/html"]);
       expect(await r.text()).toContain('<div id="root">');
     }
     const api = await fetch(`${base}/v1/agents`);

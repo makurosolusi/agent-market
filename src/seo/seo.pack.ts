@@ -3,6 +3,7 @@ import type { Database } from "bun:sqlite";
 import { getPack, type PackRow } from "../db/index.ts";
 import { isHandle, isSlug } from "../api/api.params.ts";
 import { clip, pageTitle } from "./seo.title.ts";
+import { notFoundBody, packBody } from "./seo.body.ts";
 import type { PageMeta, Site } from "./seo.html.ts";
 import type { OgCard } from "./seo.og.card.ts";
 
@@ -33,7 +34,7 @@ export const packCard = (p: PackRow, siteName: string): OgCard => ({
 /** Meta for `/divisions/{author}/{slug}`. */
 export function packMeta(db: Database, site: Site, author: string, slug: string): PageMeta {
   const p = findPublicPack(db, author, slug);
-  if (!p) return { title: pageTitle("Division not found", site.name), description: `This division is not available on ${site.name}.`, noindex: true };
+  if (!p) return { title: pageTitle("Division not found", site.name), description: `This division is not available on ${site.name}.`, noindex: true, status: 404, body: notFoundBody() };
   const path = `/divisions/${p.authorHandle}/${p.slug}`;
   const description = clip(p.purpose, DESCRIPTION_MAX);
   const ld = {
@@ -43,6 +44,6 @@ export function packMeta(db: Database, site: Site, author: string, slug: string)
   };
   return {
     title: pageTitle(`${p.name} by @${p.authorHandle}`, site.name), description, path,
-    share: { image: packImagePath(p, site.name), alt: `${p.name}: ${clip(p.purpose, 80)}` }, jsonLd: [ld],
+    share: { image: packImagePath(p, site.name), alt: `${p.name}: ${clip(p.purpose, 80)}` }, jsonLd: [ld], body: packBody(p),
   };
 }
