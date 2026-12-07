@@ -27,6 +27,7 @@ const iso = (d: Date) => d.toISOString().replace(/\.\d+Z$/, "Z");
 /** Lint + scan of agent.md and its bundle files, without writing anything (POST /v1/publish/lint). Bundle issues join `lint.issues`, code findings join `scan.findings`. */
 export function checkAgent(md: string, meta: LintMeta = {}, files: InputFile[] = []): { lint: LintResult; scan: ScanResult; bundle: BundleCheck } {
   const lint = lintAgent(md, meta);
+  if (!md.isWellFormed()) { lint.issues.push({ code: "bad_encoding", message: "agent.md has a lone surrogate (invalid Unicode); it cannot be stored as UTF-8", field: "agentMd" }); lint.ok = false; }
   const scan = scanAgent(md);
   if (!files.length) return { lint, scan, bundle: { issues: [], warnings: [], files: [] } };
   const fm = lint.parsed?.fm ?? {};
@@ -71,8 +72,11 @@ export async function publishAgentVersion(db: Database, signer: Signer, agent: A
 
   const stored = bundle.files.length ? toStoredFiles(files) : [];
   // Code that runs on the user's machine is read before it is listed, even with review off; only staff skip it.
-  const prev = new Map((previousVisibleFiles(db, agent.id) ?? []).filter((f) => isCodePath(f.path)).map((f) => [f.path, f.sha256]));
-  const codeChanged = stored.some((f) => isCodePath(f.path) && prev.get(f.path) !== f.sha256);
+  // Content and mode both count: flipping a file to 0755 makes it code. SKILL.md steers the scripts, so changing it re-queues a version that has code.
+  const key = (f: { sha256: string; mode: string }) => `${f.sha256}:${f.mode}`;
+  const prev = new Map((previousVisibleFiles(db, agent.id) ?? []).map((f) => [f.path, key(f)]));
+  const hasCode = stored.some((f) => isCodePath(f.path, f.mode));
+  const codeChanged = stored.some((f) => (isCodePath(f.path, f.mode) || (hasCode && f.path === "SKILL.md")) && prev.get(f.path) !== key(f));
   const forceReviewReasons = codeChanged && !input.staff ? ["contains-code"] : [];
 
   const size = Buffer.byteLength(input.agentMd);

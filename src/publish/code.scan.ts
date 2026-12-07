@@ -1,8 +1,13 @@
 /** Safety scan for bundle files (plan 7/9): `block` refuses with file:line and never rewrites, `warn` routes the version to review. */
 import { isCodePath } from "../db/version.files.repository.ts";
-import { BLOB_MIN, HIDDEN, hostAllowed, hostOf, SECRET_SHAPE, type ScanFinding, type ScanResult } from "./agent.scan.ts";
+import { BLOB_MIN, HIDDEN, hostAllowed, hostOf, scanAgent, SECRET_SHAPE, type ScanFinding, type ScanResult } from "./agent.scan.ts";
 
-export interface CodeFile { path: string; content: string }
+export interface CodeFile { path: string; content: string; mode?: string }
+
+/** SKILL.md and docs under references/ are prompt text the model reads, so the agent.md prose rules apply to them. */
+export const isPromptPath = (path: string): boolean => path === "SKILL.md" || (path.startsWith("references/") && /\.(md|txt)$/i.test(path));
+// Rules the code scan already runs on every file, or that docs may quote (links, long examples).
+const PROSE_SKIP = new Set(["hidden-unicode", "secret-key", "url-not-allowlisted", "base64-blob"]);
 
 /** Longer lines are minified or generated code that a reviewer cannot read. */
 export const MAX_CODE_LINE = 2000;
@@ -11,11 +16,12 @@ const BLOB = new RegExp(`[A-Za-z0-9+/]{${BLOB_MIN},}={0,2}`);
 const EXEC = /\bchild_process\b|\bspawn(?:Sync)?\s*\(|\bexec(?:Sync|File)?\s*\(/;
 const DYNAMIC_CODE = /\beval\s*\(|\bnew\s+Function\b/;
 
-/** Scans every bundle file; the long-line, exec, eval, URL and blob rules apply to code files only (docs may quote them). */
+/** Scans every bundle file (plus the prose rules on SKILL.md and references); the long-line, exec, eval, URL and blob rules apply to code files only (docs may quote them). */
 export function scanCode(files: readonly CodeFile[]): ScanResult {
   const findings: ScanFinding[] = [];
   for (const f of files) {
-    const code = isCodePath(f.path);
+    const code = isCodePath(f.path, f.mode);
+    if (isPromptPath(f.path)) findings.push(...scanAgent(f.content).findings.filter((x) => !PROSE_SKIP.has(x.rule)).map((x) => ({ ...x, file: f.path })));
     f.content.split(/\r?\n/).forEach((text, i) => {
       const add = (rule: string, severity: "warn" | "block", message: string) => findings.push({ file: f.path, rule, severity, line: i + 1, message });
       if (HIDDEN.test(text)) add("hidden-unicode", "block", "hidden zero-width / bidi / tag character");

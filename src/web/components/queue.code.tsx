@@ -1,4 +1,5 @@
-import type { BundleFile } from "../../contract/contract.types.ts";
+import type { BundleFile, VersionEntry } from "../../contract/contract.types.ts";
+import { semverGreater } from "../../publish/agent.lint.ts";
 import { getAgent } from "@/lib/market.client.ts";
 import { bundleListUrl } from "@/lib/bundle.text.ts";
 import { useAsync } from "@/lib/use.async.ts";
@@ -12,11 +13,15 @@ async function adminFiles(agent: string, version: string, signal: AbortSignal): 
   return ((await res.json()) as { files: BundleFile[] }).files;
 }
 
+/** The newest version with files that is older than `version` (a later one may already be live); the diff baseline. */
+export const baselineOf = (vs: VersionEntry[], version: string): VersionEntry | undefined =>
+  vs.filter((v) => v.files?.length && semverGreater(version, v.version)).sort((a, b) => (semverGreater(a.version, b.version) ? -1 : 1))[0];
+
 /** Files of a queued version and a diff against the newest visible version before it; every body is read through the admin route. */
 export function QueueCode({ agent, version }: { agent: string; version: string }) {
   const s = useAsync(async (signal) => {
     const vs = (await getAgent(agent, signal)).versions;
-    const prev = vs.slice(vs.findIndex((v) => v.version === version) + 1).find((v) => v.files?.length); // not queued yet: -1 + 1 = the newest visible one
+    const prev = baselineOf(vs, version);
     return { files: await adminFiles(agent, version, signal), prev: prev && { version: prev.version, files: prev.files! } };
   }, `${agent}@${version}`);
   if (s.state === "loading") return <p role="status" className="text-muted-foreground">Loading files...</p>;

@@ -53,7 +53,7 @@ export const withHasCode = (s: AgentSummary, hasCode: boolean): AgentSummary => 
 export function toDetail(a: Agent, latest: StoredVersion | null, versions: VersionEntry[], versionsCursor: string | null, latestFiles: BundleFile[] = []): AgentDetail {
   return {
     ...toSummary(a),
-    ...(latestFiles.some((f) => isCodePath(f.path)) ? { hasCode: true } : {}),
+    ...(latestFiles.some((f) => isCodePath(f.path, f.mode)) ? { hasCode: true } : {}),
     ...(latestFiles.length ? { files: latestFiles } : {}),
     ...(a.homepage ? { homepage: a.homepage } : {}),
     ...(a.repository ? { repository: a.repository } : {}),

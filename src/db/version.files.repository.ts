@@ -7,8 +7,9 @@ export interface StoredFile extends BundleFile { body: string }
 
 // Docs and data are not code; everything else (scripts, html, svg) can run or load code on the user's machine.
 const DATA_EXTENSIONS = [".md", ".txt", ".json", ".yaml", ".yml", ".css"];
-/** True when the file may execute or load code (LICENSE and SKILL.md are data). */
-export const isCodePath = (path: string): boolean => {
+/** True when the file may execute or load code: anything under scripts/ or marked executable (mode 0755) whatever its extension, else by extension (LICENSE and SKILL.md are data). */
+export const isCodePath = (path: string, mode = "0644"): boolean => {
+  if (path.startsWith("scripts/") || mode === "0755") return true;
   const dot = path.lastIndexOf(".");
   return dot > 0 && !DATA_EXTENSIONS.includes(path.slice(dot).toLowerCase());
 };
@@ -40,10 +41,10 @@ export function getFilesByVersion(db: Database, versionIds: number[]): Map<numbe
 export function agentsWithCode(db: Database, agentIds: number[]): Set<number> {
   if (!agentIds.length) return new Set();
   const rows = db.query(
-    `SELECT a.id, f.path FROM agents a JOIN agent_versions v ON v.agent_id = a.id AND v.version = a.latest_version
+    `SELECT a.id, f.path, f.mode FROM agents a JOIN agent_versions v ON v.agent_id = a.id AND v.version = a.latest_version
      JOIN agent_version_files f ON f.version_id = v.id WHERE a.id IN (${agentIds.map(() => "?").join(",")})`,
-  ).all(...agentIds) as { id: number; path: string }[];
-  return new Set(rows.filter((r) => isCodePath(r.path)).map((r) => r.id));
+  ).all(...agentIds) as { id: number; path: string; mode: string }[];
+  return new Set(rows.filter((r) => isCodePath(r.path, r.mode)).map((r) => r.id));
 }
 
 /** Files of the newest version of an agent that is visible (not queued or rejected): the baseline for "did the code change". */

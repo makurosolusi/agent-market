@@ -51,14 +51,14 @@ describe("bundle signature", () => {
 });
 
 describe("assertBundlePath", () => {
-  test.each(["SKILL.md", "LICENSE", "LICENSE.txt", "scripts/shot.mjs", "references/a/b/c.md", "assets/Logo.SVG"])("accepts %s", (p) => {
+  test.each(["SKILL.md", "LICENSE", "LICENSE.md", "LICENSE.txt", "scripts/shot.mjs", "references/a/b/c.md", "assets/Logo.SVG"])("accepts %s", (p) => {
     expect(() => assertBundlePath(p)).not.toThrow();
   });
   test.each([
     "../x.md", "scripts/../x.md", "scripts/.hidden.js", ".env", "scripts\\a.js", "/etc/a.md", "scripts//a.js", "scripts/", "",
     "scripts/CON.js", "scripts/aux", "scripts/nul.txt", "scripts/com1.js", "scripts/LPT9.md",
     "scripts/a.exe", "scripts/noext", "scripts/a.js.", "scripts/a b.js", "scripts/é.js",
-    "scripts/a/b/c/d.js", "src/a.js", "README.md", "skill.md", "LICENSE.exe",
+    "scripts/a/b/c/d.js", "src/a.js", "README.md", "skill.md", "LICENSE.exe", "LICENSE.sh", "LICENSE.mjs", "LICENSE.html", "LICENSE-evil.md",
     `scripts/${"a".repeat(200)}.js`,
   ])("rejects %j", (p) => {
     expect(() => assertBundlePath(p)).toThrow();

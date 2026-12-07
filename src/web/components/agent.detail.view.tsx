@@ -59,7 +59,7 @@ export function AgentDetailView({ agent, extras, marketUrl, me = null, canWrite 
           </section>
         )}
 
-        {files?.length ? <CodeWarning /> : null}
+        {agent.hasCode ? <CodeWarning /> : null}
 
         <section aria-labelledby="skills-h">
           <h2 id="skills-h" className={H2}>Skills</h2>

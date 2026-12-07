@@ -18,7 +18,8 @@ export interface BundleCheck {
 }
 
 export const FORBIDDEN_SKILL_KEYS = ["allowed-tools", "hooks", "context", "agent"] as const;
-const SHELL_BLOCK = /!`[^`\n]+`|^\s*```!/;
+// Any fence of 3+ backticks followed by `!` (anywhere in the line) or an inline !` span runs a command when the skill loads.
+const SHELL_BLOCK = /`{3,}\s*!|!`/;
 /** A frontmatter value as a list (comma string, inline or block list). */
 export const fmList = (v: FmValue | undefined): string[] => (typeof v === "string" ? v.split(",").map((t) => t.trim()).filter(Boolean) : Array.isArray(v) ? v : []);
 
@@ -50,7 +51,11 @@ export function lintBundle(files: readonly InputFile[], agent: { name?: string; 
   const entries = toStoredFiles(files).map(({ body: _body, ...e }) => e);
   try {
     assertBundle(entries);
-    for (const f of files) assertTextContent(new TextEncoder().encode(f.content), f.path);
+    for (const f of files) {
+      // A lone surrogate encodes as U+FFFD, so size and sha would describe different bytes than the author sent.
+      if (!f.content.isWellFormed()) throw new ContractError(f.path, "contains a lone surrogate (invalid Unicode)");
+      assertTextContent(new TextEncoder().encode(f.content), f.path);
+    }
   } catch (e) {
     if (!(e instanceof ContractError)) throw e;
     issue("bad_bundle", e.message);
@@ -62,8 +67,11 @@ export function lintBundle(files: readonly InputFile[], agent: { name?: string; 
     const p = parseAgentMd(skill.content);
     if (p.fm.name !== agent.name) issue("skill_name", `SKILL.md name must equal the agent name "${agent.name ?? ""}"`, "SKILL.md", p.keyLines.name);
     if (!agent.name || !agent.skills.includes(agent.name)) issue("skill_not_listed", `the agent's frontmatter must list the skill: skills: [${agent.name ?? "<name>"}]`);
-    for (const k of FORBIDDEN_SKILL_KEYS) if (k in p.fm) issue("skill_forbidden_key", `SKILL.md key "${k}" is not allowed in market skills`, "SKILL.md", p.keyLines[k]);
-    if (String(p.fm["disable-model-invocation"]).toLowerCase() === "true") issue("skill_forbidden_key", 'SKILL.md key "disable-model-invocation: true" is not allowed (the agent could not load its skill)', "SKILL.md", p.keyLines["disable-model-invocation"]);
+    for (const k of Object.keys(p.fm)) {
+      const norm = k.toLowerCase().replace(/_/g, "-"); // Claude Code reads Allowed-Tools and allowed_tools the same way
+      if ((FORBIDDEN_SKILL_KEYS as readonly string[]).includes(norm)) issue("skill_forbidden_key", `SKILL.md key "${k}" is not allowed in market skills`, "SKILL.md", p.keyLines[k]);
+      if (norm === "disable-model-invocation" && String(p.fm[k]).toLowerCase() === "true") issue("skill_forbidden_key", `SKILL.md key "${k}: true" is not allowed (the agent could not load its skill)`, "SKILL.md", p.keyLines[k]);
+    }
   } catch (e) {
     if (!(e instanceof AgentParseError)) throw e;
     issue("skill_frontmatter", e.message.replace("agent.md", "SKILL.md"), "SKILL.md", e.line);

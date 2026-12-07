@@ -22,10 +22,16 @@ describe("bundle UI", () => {
     const none = renderToStaticMarkup(<AgentDetailView agent={detail} extras={extras} marketUrl={MARKET} />);
     expect(none).not.toContain(WARNING);
     expect(none).not.toContain(">Files<");
-    const withFiles = renderToStaticMarkup(<AgentDetailView agent={{ ...detail, files: FILES }} extras={extras} marketUrl={MARKET} />);
+    const withFiles = renderToStaticMarkup(<AgentDetailView agent={{ ...detail, files: FILES, hasCode: true }} extras={extras} marketUrl={MARKET} />);
     expect(withFiles).toContain(WARNING);
     expect(withFiles).toContain(">Files<");
     expect(withFiles).not.toContain("border-l");
+  });
+
+  test("a docs-only bundle lists its files without the code warning", () => {
+    const docs = renderToStaticMarkup(<AgentDetailView agent={{ ...detail, files: [FILES[0]!] }} extras={extras} marketUrl={MARKET} />);
+    expect(docs).toContain(">Files<");
+    expect(docs).not.toContain(WARNING);
   });
 
   test("the tree shows paths, sizes, short sha and the executable mark", () => {
