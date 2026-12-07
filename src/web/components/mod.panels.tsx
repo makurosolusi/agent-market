@@ -4,6 +4,7 @@ import { shortDate } from "@/lib/format.ts";
 import { EmptyState } from "@/components/state.views.tsx";
 import { agentHref } from "@/lib/path.route.ts";
 import { Icons } from "@/lib/icons.ts";
+import { QueueCode } from "@/components/queue.code.tsx";
 
 const BTN = "inline-flex min-h-11 items-center gap-1.5 rounded-md border px-4 text-sm font-medium hover:bg-surface-hover";
 const I = "size-4";
@@ -11,7 +12,7 @@ const LIST = "divide-y rounded-xl border bg-card";
 
 const REASON_TEXT: Record<string, string> = {
   "first-publishes": "First publishes by a new author", "scan-warn": "The safety scan raised a warning", "mcp-tool": "Requests MCP tools",
-  "reserved-name": "Uses a reserved name", "agent-review": "The bot is already under review", "agent-unlisted": "The bot is unlisted",
+  "reserved-name": "Uses a reserved name", "agent-review": "The bot is already under review", "agent-unlisted": "The bot is unlisted", "contains-code": "Contains code that runs on the user's machine",
 };
 /** Plain-text reasons for a queue item's comma-separated tokens; unknown tokens are shown as they are, reports as "Reported ...". */
 export function queueReasonText(reason: string): string {
@@ -32,6 +33,7 @@ export function QueuePanel({ items, onApprove, onReject }: { items: QueueItem[];
             <span className="ml-2 font-normal text-muted-foreground">{shortDate(q.createdAt)}</span>
           </p>
           <p>Why it is here: {queueReasonText(q.reason)}</p>
+          {q.agent && q.version && q.reason.split(",").includes("contains-code") && <QueueCode agent={q.agent} version={q.version} />}
           {q.scan?.findings?.length ? <ul className="list-disc pl-5 text-muted-foreground">{q.scan.findings.map((f, i) => <li key={i}>line {f.line}: {f.message}</li>)}</ul> : null}
           {rejecting === q.id ? (
             <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); if (reason.trim()) { onReject(q.id, reason.trim()); setRejecting(null); setReason(""); } }}>

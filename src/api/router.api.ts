@@ -32,7 +32,7 @@ import { flagOn } from "../dev/flags.api.ts";
 import { captureConsole, recordRequestError } from "../dev/logs.buffer.ts";
 import { handleStaffApi } from "./staff.api.ts";
 import { statusApi } from "./status.api.ts";
-import { fileApi, manifestApi } from "./versions.api.ts";
+import { bundleFileApi, fileApi, manifestApi } from "./versions.api.ts";
 import { wellKnownApi, type MarketInfo } from "./wellknown.api.ts";
 
 export interface AppDeps {
@@ -119,6 +119,7 @@ export function createApp(d: AppDeps) {
       if (kind === "versions" && version) {
         if (seg.length === 5) return manifestApi(req, d.db, author, slug, version);
         if (seg.length === 6 && file === "file") return fileApi(req, d.db, d.store, now(), author, slug, version);
+        if (seg.length >= 7 && file === "files") return bundleFileApi(req, d.db, author, slug, version, seg.slice(6).join("/"));
       }
     }
     if (seg[0] === "packs") {

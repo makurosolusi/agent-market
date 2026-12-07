@@ -27,6 +27,19 @@ An agent package is a folder:
 - `requires.tools` is mandatory and non-empty, and must equal the `tools` line of the agent.md frontmatter. `requires.mcpServers` and `requires.models` are declarations; `requires.claudeCode` is a semver range.
 - `sha256` is computed by the market; a value supplied by the author is ignored.
 
+### Skill bundle (optional)
+
+An agent may ship one Agent Skill next to `agent.md`. The signed manifest then carries `files` (`BundleFile`: `path`, `size`, `sha256`, `mode`). Rules live in `src/contract/contract.bundle.ts`:
+
+- **Layout.** `SKILL.md` and `LICENSE*` at the top, everything else under `scripts/`, `references/` or `assets/`. No symlinks.
+- **Paths.** Relative POSIX, segments `[A-Za-z0-9._-]+`, no leading dot, no trailing dot or space, no Windows reserved names (CON, PRN, AUX, NUL, COM1-9, LPT1-9, with or without an extension, any case). Depth at most 4, length at most 200, unique ignoring case.
+- **Content.** UTF-8 text only, no NUL bytes. Extensions: .md .txt .json .yaml .yml .mjs .js .cjs .ts .py .sh .ps1 .css .html .svg. Mode `0644` or `0755`.
+- **Caps.** At most 256 KiB per file, 32 files, 1 MiB in total (`MAX_BUNDLE_FILES`, `MAX_BUNDLE_BYTES`). `SKILL.md` is required.
+- **SKILL.md lint (publish-time server rule, not part of the wire format).** `name` equals the agent name and the agent's `skills` lists it. Forbidden frontmatter keys: `allowed-tools`, `hooks`, `disable-model-invocation: true`, `context`, `agent`. Inline command blocks (`` !`cmd` ``) are refused.
+- `AgentSummary.hasCode` says the latest version has script files that run on the user's machine. `files` (`BundleFile[]`) appears on `AgentDetail`, on each of its `versions[]` entries and on the `SignedManifest` (signed); list cards carry `hasCode` only.
+- **Publish and lint.** `POST /v1/publish/lint` and `POST /v1/agents/{a}/{s}/versions` take `files: [{path, content, mode?}]` next to `agentMd` (`content` is the UTF-8 text, `mode` defaults to `0644`). Both answer `bundleWarnings` (non-blocking notes on the bundle) next to the usual `warnings`. A bundle with code is never listed at once: the publish answers `202` with `status: "review"`, `reasons` containing `contains-code`, and the stored `files` (`path`, `size`, `sha256`, `mode`); an admin then approves or rejects it in the review queue.
+- **File route.** `GET /v1/agents/{author}/{slug}/versions/{v}/files/{path...}` serves one file as `text/plain; charset=utf-8` with `X-Content-Type-Options: nosniff` and `Cache-Control: public, max-age=31536000, immutable`. The path is only a database key (`..` or an encoded traversal is 404), a hidden (queued or rejected) version is 404, and it counts no download. Admins read hidden versions through the admin route below.
+
 ## Read API
 
 All responses are JSON unless noted, carry an `ETag`, and need no auth.
@@ -78,6 +91,7 @@ Admin routes (role `admin` or `super_admin` from `GET /v1/me`; anyone else gets 
 | `POST /v1/comments/{id}/hide` · `/unhide` · `POST /v1/reviews/{id}/hide` · `/unhide` | Optional `reason` |
 | `GET /v1/admin/categories` · `PUT /v1/admin/categories/{slug}` `{label, botIcon?, sort?, hidden?}` | All categories with `sort` and `hidden`; PUT creates or changes one (204) |
 | `POST /v1/admin/agents/{a}/{s}/restore` | Undeletes a bot deleted in the last 30 days: previous status back, the `deleted by ...` revocation dropped (clients see it vanish from `revoked[]`). 409 `not_restorable` after the window or when not deleted |
+| `GET /v1/admin/agents/{a}/{s}/versions/{v}/files` · `.../files/{path...}` | The review queue's code viewer: `{files: BundleFile[]}`, or one file as `text/plain; charset=utf-8`, `nosniff`, `Cache-Control: no-store`. Any version, queued and rejected included; same traversal-safe 404s as the public file route |
 | `PUT /v1/admin/featured` `{ids: ["author/slug", ...]}` | Replaces the featured list in that order; an unknown or unlisted id is 404 and nothing changes |
 
 Super admin routes (`super_admin` only; admins and users get 403). Every change writes a `moderation_log` row (settings by key name, never the value):
@@ -107,6 +121,8 @@ Every version has a manifest (`VersionManifest`): `id`, `version`, `sha256` (hex
 ```
 
 `signature` is the standard base64 of the 64-byte Ed25519 signature over those bytes, made with the market key named by `keyId` (Web Crypto `"Ed25519"`, built into Bun). The served manifest is the seven fields plus `signature`.
+
+**Bundle files.** When `files` is non-empty it is appended as the eighth key: an array of `{path, size, sha256, mode}` objects sorted by path (code-unit order), compact, so the signature covers every file's hash and the set. When `files` is absent or empty the key is omitted and the bytes, and so old signatures, are unchanged. A client that predates `files` rebuilds the seven-key bytes, gets `bad-signature` and refuses: it fails closed and can never install an agent without its skill. Clients check each file with `checkBundleFile` (size, then sha256) before writing it.
 
 **Index signature.** `IndexResponse` also carries `signature` and `keyId`. Canonical bytes = UTF-8 `JSON.stringify` of `{etag, changed, revoked}` in that order, compact, with each `changed` item as `{id, latestVersion, updatedAt}` and each `revoked` item as `{id, version, reason, at}` (`canonicalIndexBytes`); `signature` and `keyId` are not covered. The market always serves both; parsers accept their absence so older copies still load, and a client that needs revocations must treat an unsigned or unverifiable index as failed (`verifyIndexSignature`). This stops a mirror or cache from hiding a revocation.
 

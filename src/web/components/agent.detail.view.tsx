@@ -10,6 +10,7 @@ import { AgentPacks } from "@/components/agent.packs.tsx";
 import { FeedbackSections } from "@/components/feedback.sections.tsx";
 import type { Me } from "@/lib/account.client.ts";
 import { HirePanel } from "@/components/hire.panel.tsx";
+import { BundleFiles, CodeWarning } from "@/components/bundle.files.tsx";
 import { ReportButton } from "@/components/report.button.tsx";
 
 export interface DetailExtras { reviews: Review[]; comments: Comment[]; hirers: Hirer[] }
@@ -19,6 +20,7 @@ const H2 = "mb-2 text-base font-semibold";
 /** Agent detail layout (presentational: data in, markup out). */
 export function AgentDetailView({ agent, extras, marketUrl, me = null, canWrite = true }: { agent: AgentDetail; extras: DetailExtras; marketUrl: string; me?: Me | null; canWrite?: boolean }) {
   const unavailable = agent.versions.length > 0 && agent.versions.every((v) => v.yanked);
+  const files = agent.files ?? agent.versions.find((v) => v.version === agent.latestVersion)?.files;
   const [rating, setRating] = useState(agent.rating); // refreshed from the API after a review
   return (
     <article className="grid gap-6 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_20rem]">
@@ -57,6 +59,8 @@ export function AgentDetailView({ agent, extras, marketUrl, me = null, canWrite 
           </section>
         )}
 
+        {agent.hasCode ? <CodeWarning /> : null}
+
         <section aria-labelledby="skills-h">
           <h2 id="skills-h" className={H2}>Skills</h2>
           {agent.tags.length ? (
@@ -74,6 +78,13 @@ export function AgentDetailView({ agent, extras, marketUrl, me = null, canWrite 
             </p>
           )}
         </section>
+
+        {files?.length ? (
+          <section aria-labelledby="files-h">
+            <h2 id="files-h" className={H2}>Files</h2>
+            <BundleFiles agentId={agent.id} version={agent.latestVersion} files={files} />
+          </section>
+        ) : null}
 
         <AgentPacks id={agent.id} />
 
