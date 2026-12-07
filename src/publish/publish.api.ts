@@ -5,8 +5,9 @@ import { ContractError, httpUrl, KEBAB, license, str } from "../contract/contrac
 import { createAgent, DELETE_RETENTION_DAYS, getAgent, slugState, updateListing, yankVersion, type ListingPatch } from "../db/index.ts";
 import { BOT_REF_PREFIX, botRef, curatedRef } from "../icons/icon.curated.ts";
 import type { LintMeta } from "./agent.lint.ts";
+import { parseFilesField } from "./bundle.lint.ts";
 import { reviewRequired } from "../settings/settings.store.ts";
-import { fail, failFrom, readBody, type PublishDeps } from "./publish.http.ts";
+import { fail, failFrom, MAX_PUBLISH_BODY_BYTES, readBody, type PublishDeps } from "./publish.http.ts";
 import { checkAgent, publishAgentVersion, refusal } from "./publish.service.ts";
 
 const SLUG_MAX = 64;
@@ -80,16 +81,19 @@ export async function handlePublish(req: Request, d: PublishDeps): Promise<Respo
   if (p instanceof Response) return p;
   const limited = path === "/v1/publish/lint" ? null : d.limits?.check(path === "/v1/agents" ? "create" : "publish", p.user.id, d.now());
   if (limited) return limited;
-  const body = await readBody(req);
+  const isPublishRoute = path === "/v1/publish/lint" || (!!vm && vm[3] === undefined);
+  const body = await readBody(req, isPublishRoute ? MAX_PUBLISH_BODY_BYTES : undefined);
   if (body instanceof Response) return body;
 
   if (path === "/v1/publish/lint") {
     if (typeof body.agentMd !== "string") return fail(400, "bad_field", "agentMd must be a string", { field: "agentMd" });
-    const { lint, scan } = checkAgent(body.agentMd, metaOf(body));
+    const files = parseFilesField(body.files);
+    if (typeof files === "string") return fail(400, "bad_field", files, { field: "files" });
+    const { lint, scan, bundle } = checkAgent(body.agentMd, metaOf(body), files);
     const refused = refusal(lint, scan);
     return Response.json({
       ok: !refused, error: refused ? { code: refused.code, message: refused.message, field: refused.field, line: refused.line } : null,
-      issues: lint.issues, scan, reviewReasons: lint.reviewReasons, quality: lint.quality, tools: lint.tools,
+      issues: lint.issues, scan, bundleWarnings: bundle.warnings, reviewReasons: lint.reviewReasons, quality: lint.quality, tools: lint.tools,
     });
   }
 
@@ -134,12 +138,14 @@ export async function handlePublish(req: Request, d: PublishDeps): Promise<Respo
     if (agent.archivedAt) return fail(409, "archived", "This bot is archived; unarchive it before publishing a new version");
     if (typeof body.agentMd !== "string") return fail(400, "bad_field", "agentMd must be a string", { field: "agentMd" });
     if (typeof body.version !== "string") return fail(400, "bad_field", "version must be a string", { field: "version" });
+    const files = parseFilesField(body.files);
+    if (typeof files === "string") return fail(400, "bad_field", files, { field: "files" });
     const changelog = typeof body.changelog === "string" ? body.changelog.slice(0, 2000) : "";
-    const out = await publishAgentVersion(d.db, d.signer, agent, { agentMd: body.agentMd, version: body.version, changelog, meta: metaOf(body), requireReview: reviewRequired(d.db) && !isAdmin(p.user) }, new Date(d.now()));
+    const out = await publishAgentVersion(d.db, d.signer, agent, { agentMd: body.agentMd, version: body.version, changelog, meta: metaOf(body), files, staff: mod, requireReview: reviewRequired(d.db) && !mod }, new Date(d.now()));
     if (!out.ok) return failFrom(out.error);
     const v = out.result.version;
     return Response.json(
-      { id: `${agent.authorHandle}/${agent.slug}`, version: v.version, sha256: v.sha256, status: out.result.queued ? "review" : "listed", reasons: out.result.reasons, quality: v.qualityScore, warnings: out.scan.findings },
+      { id: `${agent.authorHandle}/${agent.slug}`, version: v.version, sha256: v.sha256, status: out.result.queued ? "review" : "listed", reasons: out.result.reasons, quality: v.qualityScore, warnings: out.scan.findings, bundleWarnings: out.bundle.warnings, files: out.bundle.files },
       { status: out.result.queued ? 202 : 201 },
     );
   }

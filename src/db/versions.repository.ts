@@ -47,13 +47,18 @@ export interface NewVersion {
   createdAt: string;
   /** Extra reasons that force review (scan warn, MCP tool, reserved name). */
   reviewReasons?: string[];
+  /** Agent Skill files (content stored as the file body); sha256 and size are computed by the caller and signed in the manifest. */
+  files?: { path: string; sha256: string; size: number; mode: string; body: string }[];
+  /** Reasons that queue the version even when `requireReview` is false (code review). */
+  forceReviewReasons?: string[];
   /** false = the market does not require review (or the author is staff): list at once, whatever the reasons. Default true. */
   requireReview?: boolean;
 }
 
 const META_COLS = "id, agent_id, version, sha256, size, tools, requires, changelog, quality_score, signature, key_id, yanked_at, yank_reason, created_at";
 // Hidden = still waiting in (or rejected by) the review queue.
-const VISIBLE = "NOT EXISTS (SELECT 1 FROM review_queue q WHERE q.version_id = v.id AND q.status <> 'approved')";
+/** SQL condition on alias `v`: the version is not waiting in (or rejected by) the review queue. */
+export const VISIBLE_VERSION = "NOT EXISTS (SELECT 1 FROM review_queue q WHERE q.version_id = v.id AND q.status <> 'approved')";
 
 // rows come straight from SELECT; shape is fixed by the schema
 const toMeta = (r: any): VersionMeta => ({
@@ -67,7 +72,7 @@ const toStored = (r: any): StoredVersion => ({
 
 /** One version incl. body. Hidden (queued/rejected) versions only with includeHidden. */
 export function getVersion(db: Database, agentId: number, version: string, includeHidden = false): StoredVersion | null {
-  const r = db.query(`SELECT v.* FROM agent_versions v WHERE v.agent_id = ? AND v.version = ? ${includeHidden ? "" : `AND ${VISIBLE}`}`).get(agentId, version);
+  const r = db.query(`SELECT v.* FROM agent_versions v WHERE v.agent_id = ? AND v.version = ? ${includeHidden ? "" : `AND ${VISIBLE_VERSION}`}`).get(agentId, version);
   return r ? toStored(r) : null;
 }
 
@@ -76,7 +81,7 @@ export function listVersions(db: Database, agentId: number, o: { cursor?: string
   const limit = clampLimit(o.limit ?? DEFAULT_VERSION_PAGE);
   const c = decodeCursor(o.cursor, 1);
   const rows = db.query(
-    `SELECT ${META_COLS} FROM agent_versions v WHERE v.agent_id = ? AND v.id < ? ${o.includeHidden ? "" : `AND ${VISIBLE}`} ORDER BY v.id DESC LIMIT ?`,
+    `SELECT ${META_COLS} FROM agent_versions v WHERE v.agent_id = ? AND v.id < ? ${o.includeHidden ? "" : `AND ${VISIBLE_VERSION}`} ORDER BY v.id DESC LIMIT ?`,
   ).all(agentId, c ? Number(c[0]) : Number.MAX_SAFE_INTEGER, limit + 1);
   return toPage(rows.map(toMeta), limit, (v) => [v.id]);
 }
@@ -101,7 +106,7 @@ export function publishVersion(db: Database, v: NewVersion): PublishResult {
     const agent = getAgentById(db, v.agentId);
     if (!agent) throw new Error(`publishVersion: agent ${v.agentId} not found`);
     if (agent.status === "removed") throw new Error(`publishVersion: agent ${v.agentId} is removed`);
-    const reasons = v.requireReview === false ? [] : [...(v.reviewReasons ?? [])];
+    const reasons = v.requireReview === false ? [...(v.forceReviewReasons ?? [])] : [...(v.reviewReasons ?? []), ...(v.forceReviewReasons ?? [])];
     if (v.requireReview !== false) {
       if (countVersionsByAuthor(db, agent.authorId) < REVIEWED_FIRST_PUBLISHES) reasons.push("first-publishes");
       if (agent.status === "unlisted" || agent.status === "review") reasons.push(`agent-${agent.status}`);
@@ -113,6 +118,9 @@ export function publishVersion(db: Database, v: NewVersion): PublishResult {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(v.agentId, v.version, v.body, v.sha256, v.size, JSON.stringify(v.tools), JSON.stringify(v.requires ?? {}), v.changelog ?? "", json(v.scanResult), json(v.lintResult), v.qualityScore ?? null, v.signature, v.keyId, v.createdAt);
     const versionId = Number(res.lastInsertRowid);
+    for (const f of v.files ?? []) {
+      db.query("INSERT INTO agent_version_files (version_id, path, sha256, size, mode, body) VALUES (?, ?, ?, ?, ?, ?)").run(versionId, f.path, f.sha256, f.size, f.mode, f.body);
+    }
     // the handle is part of the public author/slug id, so it freezes at the first published version
     db.query("UPDATE users SET handle_locked_at = COALESCE(handle_locked_at, ?) WHERE id = ?").run(v.createdAt, agent.authorId);
 
@@ -123,6 +131,6 @@ export function publishVersion(db: Database, v: NewVersion): PublishResult {
       setLatestVersion(db, v.agentId, v.version);
       if (agent.status === "draft" || agent.status === "review") setAgentStatus(db, v.agentId, "listed");
     }
-    return { version: getVersion(db, v.agentId, v.version, true)!, queued: reasons.length > 0, reasons };
+    return { version: getVersion(db, v.agentId, v.version, true)!, queued: reasons.length > 0, reasons: [...new Set(reasons)] };
   })();
 }
