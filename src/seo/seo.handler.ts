@@ -2,7 +2,7 @@
 import type { Database } from "bun:sqlite";
 import type { RateLimiter } from "../auth/rate.limit.ts";
 import { handleOg } from "./seo.og.ts";
-import { injectHead, renderHead, type Site } from "./seo.html.ts";
+import { injectBody, injectHead, renderHead, type Site } from "./seo.html.ts";
 import { resolveMeta } from "./seo.pages.ts";
 import { handleSitemap } from "./seo.sitemap.ts";
 import { handleStatic } from "./seo.static.ts";
@@ -20,6 +20,8 @@ export interface SeoDeps {
   shell: (req: Request) => Promise<string | Response>;
 }
 
+/** A last path segment with an extension: a file request, never a page of the web UI. */
+const FILE_LIKE = /\/[^/]*\.[A-Za-z0-9]{1,8}$/;
 const DEFAULT_NAME = "Agent Market";
 /** Paths answered by `handleSeoFile` (the server routes exactly these). */
 export const SEO_FILE_ROUTES = ["/robots.txt", "/sitemap.xml", "/sitemap/*", "/site.webmanifest", "/favicon.ico", "/favicon.svg", "/favicon-16x16.png", "/favicon-32x32.png",
@@ -48,11 +50,13 @@ export async function handlePage(req: Request, d: SeoDeps): Promise<Response> {
   if (req.method !== "GET" && req.method !== "HEAD") return new Response("Method not allowed", { status: 405, headers: { allow: "GET, HEAD" } });
   const url = new URL(req.url);
   const site = siteOf(d, req);
+  // A missing file (`/llms.txt`, `/sw.js`) must not come back as the app shell with a 200.
+  if (FILE_LIKE.test(url.pathname)) return new Response("Not found", { status: 404 });
   const meta = resolveMeta(url.pathname, { db: d.db, site, query: url.searchParams });
   const shell = await d.shell(req);
   if (shell instanceof Response) return shell;
-  const html = injectHead(shell, renderHead(meta, site));
+  const html = injectBody(injectHead(shell, renderHead(meta, site)), meta.body ?? "");
   const headers: Record<string, string> = { "content-type": "text/html; charset=utf-8", "cache-control": "no-cache" };
   if (meta.noindex) headers["x-robots-tag"] = `noindex, ${meta.follow ? "follow" : "nofollow"}`;
-  return new Response(req.method === "HEAD" ? null : html, { headers });
+  return new Response(req.method === "HEAD" ? null : html, { status: meta.status ?? 200, headers });
 }

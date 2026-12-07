@@ -18,6 +18,10 @@ export interface PageMeta {
   /** Link preview; absent = no Open Graph / Twitter tags (private or missing pages show a bare link). */
   share?: { image: string; alt: string };
   jsonLd?: object[];
+  /** Fallback HTML for `#root` (see seo.body.ts); crawlers that skip JS read it. */
+  body?: string;
+  /** Set for pages that do not exist: the shell is still served so the SPA shows its own not-found page. */
+  status?: 404;
 }
 
 const ESC: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
@@ -62,6 +66,11 @@ export function renderHead(m: PageMeta, site: Site): string {
 }
 
 /** The shell's `<title>` stands in for the whole block; a shell without one gets the block before `</head>`. */
+/** Fills the shell's empty root element; a shell without one is returned as is. */
+export function injectBody(shell: string, body: string): string {
+  return shell.replace(/<div id=("?)root\1>\s*<\/div>/i, (m) => m.replace(/>\s*<\/div>$/, () => `>${body}</div>`));
+}
+
 export function injectHead(shell: string, block: string): string {
   const withTitle = shell.replace(/<title>[^<]*<\/title>/i, () => block);
   return withTitle !== shell ? withTitle : shell.replace(/<\/head>/i, () => `${block}\n  </head>`);
