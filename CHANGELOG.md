@@ -6,9 +6,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-07
+
 ### Added
 
 - A bot version can now carry an Agent Skill: a `SKILL.md` plus scripts and reference files, signed together with the bot. Bots with scripts are marked as containing code, and a new or changed script always waits for a moderator's review before it is listed, even when review is off. Files are checked at publish time for leaked secrets, hidden characters and minified code, and can be read one by one at `/v1/agents/{author}/{slug}/versions/{version}/files/{path}`.
+- Bot pages show the bundled files as a tree with a code viewer, a red "Contains code that runs on your machine" badge on pages and cards, and the claude-manager version needed to install them. Moderators can read every file of a queued version before approving it.
+
+### Changed
+
+- Installing a bot that carries files needs claude-manager 3.15.0 or newer. Older versions refuse it safely instead of installing the bot without its files. Bots without files work with every version as before.
 
 ## [0.2.6] - 2026-12-07
 
