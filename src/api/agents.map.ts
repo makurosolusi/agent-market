@@ -1,5 +1,5 @@
-import { ICON_COLORS, type BotIconId, type IconColor, type AgentDetail, type AgentIcon, type AgentRequires, type AgentSummary, type VersionEntry } from "../contract/contract.types.ts";
-import type { Agent, StoredVersion, VersionMeta } from "../db/index.ts";
+import { ICON_COLORS, type BundleFile, type BotIconId, type IconColor, type AgentDetail, type AgentIcon, type AgentRequires, type AgentSummary, type VersionEntry } from "../contract/contract.types.ts";
+import { isCodePath, type Agent, type StoredVersion, type VersionMeta } from "../db/index.ts";
 import { BOT_REF_PREFIX, botRef } from "../icons/icon.curated.ts";
 
 const DEFAULT_ICON: AgentIcon = { kind: "curated", name: "bot", color: "slate" };
@@ -30,8 +30,9 @@ export function toSummary(a: Agent): AgentSummary {
   };
 }
 
-export const toVersionEntry = (v: VersionMeta): VersionEntry => ({
-  version: v.version, sha256: v.sha256, size: v.size, tools: v.tools, changelog: v.changelog, createdAt: v.createdAt,
+/** `files` appears only when the version has some, so single-file versions keep their exact shape. */
+export const toVersionEntry = (v: VersionMeta, files: BundleFile[] = []): VersionEntry => ({
+  version: v.version, sha256: v.sha256, size: v.size, tools: v.tools, changelog: v.changelog, ...(files.length ? { files } : {}), createdAt: v.createdAt,
   yanked: v.yankedAt ? { at: v.yankedAt, reason: v.yankReason ?? "" } : null,
 });
 
@@ -46,9 +47,14 @@ export function requiresOf(v: Pick<StoredVersion, "requires" | "tools"> | null):
   };
 }
 
-export function toDetail(a: Agent, latest: StoredVersion | null, versions: VersionEntry[], versionsCursor: string | null): AgentDetail {
+/** Card with the "contains code" flag; set only when true so cards of single-file bots keep their shape. */
+export const withHasCode = (s: AgentSummary, hasCode: boolean): AgentSummary => (hasCode ? { ...s, hasCode: true } : s);
+
+export function toDetail(a: Agent, latest: StoredVersion | null, versions: VersionEntry[], versionsCursor: string | null, latestFiles: BundleFile[] = []): AgentDetail {
   return {
     ...toSummary(a),
+    ...(latestFiles.some((f) => isCodePath(f.path)) ? { hasCode: true } : {}),
+    ...(latestFiles.length ? { files: latestFiles } : {}),
     ...(a.homepage ? { homepage: a.homepage } : {}),
     ...(a.repository ? { repository: a.repository } : {}),
     requires: requiresOf(latest),

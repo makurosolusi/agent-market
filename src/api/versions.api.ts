@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 import type { SignedManifest } from "../contract/contract.types.ts";
-import { getVersion, recordDownload, recordHire } from "../db/index.ts";
+import { getVersion, getVersionFile, getVersionFiles, recordDownload, recordHire } from "../db/index.ts";
 import type { AuthStore } from "../auth/auth.store.ts";
 import { authenticate } from "../auth/auth.guard.ts";
 import { CACHE, jsonEtag, notFound, withEtag } from "./api.errors.ts";
@@ -19,8 +19,9 @@ export function manifestApi(req: Request, db: Database, author: string, slug: st
   const hit = lookup(db, author, slug, version);
   if (!hit) return goneResponse(db, author, slug) ?? notFound(`No version ${version} of ${author}/${slug}`);
   const { a, v } = hit;
+  const files = getVersionFiles(db, v.id);
   const m: SignedManifest = {
-    id: agentIdOf(a), version: v.version, sha256: v.sha256, size: v.size, tools: v.tools, createdAt: v.createdAt, keyId: v.keyId, signature: v.signature,
+    id: agentIdOf(a), version: v.version, sha256: v.sha256, size: v.size, tools: v.tools, createdAt: v.createdAt, keyId: v.keyId, ...(files.length ? { files } : {}), signature: v.signature,
   };
   return jsonEtag(req, m, CACHE.manifest);
 }
@@ -42,4 +43,16 @@ export function fileApi(req: Request, db: Database, store: AuthStore, now: numbe
     if (who && !a.archivedAt) recordHire(db, { userId: who.user.id, agentId: a.id, version: v.version });
   }
   return res;
+}
+
+/**
+ * GET .../versions/{v}/files/{path...}: one bundle file as text/plain, immutable and nosniff. The path is only ever a database key,
+ * so `..` or an encoded traversal matches nothing and answers 404. Not a download: only the agent file route counts those.
+ */
+export function bundleFileApi(req: Request, db: Database, author: string, slug: string, version: string, path: string): Response {
+  const hit = lookup(db, author, slug, version);
+  if (!hit) return goneResponse(db, author, slug) ?? notFound(`No version ${version} of ${author}/${slug}`);
+  const f = getVersionFile(db, hit.v.id, path);
+  if (!f) return notFound(`No file ${path} in ${author}/${slug}@${version}`);
+  return withEtag(req, new TextEncoder().encode(f.body), "text/plain; charset=utf-8", CACHE.immutable, { "X-Content-Type-Options": "nosniff" });
 }

@@ -1,9 +1,9 @@
 import type { Database } from "bun:sqlite";
 import type { AgentListResponse } from "../contract/contract.types.ts";
-import { getAgent, getVersion, listAgents, listVersions, type Agent } from "../db/index.ts";
+import { agentsWithCode, getAgent, getFilesByVersion, getVersion, getVersionFiles, listAgents, listVersions, type Agent } from "../db/index.ts";
 import { apiError, CACHE, jsonEtag, notFound } from "./api.errors.ts";
 import { isHandle, isSlug, parseLimit, parseListQuery } from "./api.params.ts";
-import { toDetail, toSummary, toVersionEntry } from "./agents.map.ts";
+import { toDetail, toSummary, toVersionEntry, withHasCode } from "./agents.map.ts";
 
 /** Statuses whose versions stay downloadable: unlisted agents (e.g. deleted author) keep serving installed users. */
 const SERVABLE = new Set(["listed", "unlisted"]);
@@ -28,7 +28,8 @@ export function listAgentsApi(req: Request, db: Database): Response {
   if (q instanceof Response) return q;
   const type = new URL(req.url).searchParams.get("type");
   const page = type && type !== "worker" ? { items: [], nextCursor: null } : listAgents(db, q);
-  const body: AgentListResponse = { items: page.items.map(toSummary), nextCursor: page.nextCursor };
+  const withCode = agentsWithCode(db, page.items.map((a) => a.id));
+  const body: AgentListResponse = { items: page.items.map((a) => withHasCode(toSummary(a), withCode.has(a.id))), nextCursor: page.nextCursor };
   return jsonEtag(req, body, CACHE.list);
 }
 
@@ -47,5 +48,7 @@ export function agentDetailApi(req: Request, db: Database, author: string, slug:
   if (lim instanceof Response) return lim;
   const page = listVersions(db, a.id, { cursor: sp.get("versionsCursor"), limit: Math.min(lim.limit ?? 20, 20) });
   const latest = getVersion(db, a.id, a.latestVersion!);
-  return jsonEtag(req, toDetail(a, latest, page.items.map(toVersionEntry), page.nextCursor), archived ? "private, no-store" : CACHE.list);
+  const files = getFilesByVersion(db, page.items.map((v) => v.id));
+  const versions = page.items.map((v) => toVersionEntry(v, files.get(v.id)));
+  return jsonEtag(req, toDetail(a, latest, versions, page.nextCursor, latest ? getVersionFiles(db, latest.id) : []), archived ? "private, no-store" : CACHE.list);
 }
