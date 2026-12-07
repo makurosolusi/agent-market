@@ -6,6 +6,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Pages now carry their content in the HTML itself, not only after JavaScript runs: the home, market, bot, division and about pages include the heading, summary, key facts and real links. Link previews, AI search crawlers and other tools that don't run JavaScript can now read them.
+- Addresses that don't exist (a made-up path, an unknown bot or division, a missing file such as `/llms.txt`) now return a real 404 instead of a blank 200 page. Signed-in areas such as Build and Profile still load as before.
+
 ## [0.2.5] - 2026-12-07
 
 ### Added
