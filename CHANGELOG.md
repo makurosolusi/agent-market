@@ -6,6 +6,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.5] - 2026-12-07
+
 ### Added
 
 - Divisions can list their full team, including bots that are not packaged: ones that come with claude-manager and Claude Code's built-in agents. The division page shows every member ("Members (6)"), with "Included with claude-manager" or "Built into Claude Code" on the others, and the card and search counts include them.
